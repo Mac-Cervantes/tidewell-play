@@ -1299,7 +1299,20 @@ function reelIn() { if (fishing.state !== 'idle' && fishing.state !== 'reel') { 
 // AIM (v0.1.129, mockup C): the landing spot for Cast, and a hand teaching the water tap until you've tap-cast twice
 aimHint = createAimHint({ THREE, camera, handSrc: './assets/ui/hand.svg' }); const aim2 = { t: 0, at: null, tap: null };
 const AIM_TAPS = 2;
-function aimWater(x, z) { return (spots.isWet(x, z) || z < -5.4) && !onDock(x, z) && !tackle.onDeck(x, z) && !bridge.onDeck(x, z, 0.2) && !shipBlocks(player.pos.x, player.pos.z, x, z); }
+// Does a cast from (px, pz) to (x, z) cross planks: the dock, the lake jetty or the bridge? Standing on planks, the line may run along
+// them until it leaves; after that, or from the shore, it may not cross any (Mac, Nov 29: "I can tap to fish through the dock").
+function anyDeck(x, z) { return onDock(x, z) || tackle.onDeck(x, z) || bridge.onDeck(x, z, 0.2); }
+function deckBetween(px, pz, x, z) {
+  const d = Math.hypot(x - px, z - pz); if (d < 0.3) return false;
+  let onOwn = anyDeck(px, pz);
+  for (let r = 0.2; r < d; r += 0.2) {
+    const on = anyDeck(px + (x - px) / d * r, pz + (z - pz) / d * r);
+    if (on && !onOwn) return true;
+    if (!on) onOwn = false;
+  }
+  return false;
+}
+function aimWater(x, z) { return (spots.isWet(x, z) || z < -5.4) && !onDock(x, z) && !tackle.onDeck(x, z) && !bridge.onDeck(x, z, 0.2) && !shipBlocks(player.pos.x, player.pos.z, x, z) && !deckBetween(player.pos.x, player.pos.z, x, z); }
 function updateAimHint(dt) {
   const on = tool === 'rod' && fishing.state === 'idle' && useAction && useAction.kind === 'cast' && !useBtn.hidden && !decor.on && !busyForLevelCard();
   if (!on) { if (aim2.at) { aim2.at = null; aimHint.update(null); } aim2.t = 0; return; }
@@ -1770,11 +1783,12 @@ function tapCastSpot(bed) {
   if (d >= TAP_MIN && ok(s)) return s;
   for (let r = Math.max(d, TAP_MIN); r <= Math.max(d, TAP_MIN) + 4; r += 0.3) if (ok(at(r))) return at(r);   // out to the nearest open water on that line
   for (let r = TAP_MIN - 0.2; r > d; r -= 0.2) if (ok(at(r))) return at(r);                                   // a narrow bit of water: as far as it goes
+  for (let r = d - 0.3; r >= 1.9; r -= 0.3) if (ok(at(r))) return at(r);                                      // planks or the ship beyond: land it short, on your side
   for (let ring = 0.4; ring <= 3.6; ring += 0.4) for (let a = 0; a < 6.28; a += 0.52) {                       // planks all along that line: the nearest water beside them
     const q = new THREE.Vector3(s.x + Math.sin(a) * ring, s.y, s.z + Math.cos(a) * ring);
     if (ok(q) && Math.hypot(q.x - P.x, q.z - P.z) >= 1.9) return q;
   }
-  return s;
+  return ok(s) ? s : null;   // nowhere to land it without crossing planks or the ship
 }
 // tap the ground: act on that square, walking over first if it's out of reach
 const tapRay = new THREE.Raycaster(), tapNdc = new THREE.Vector2();
@@ -1786,6 +1800,7 @@ function handleTap(x, y) {
   if (!hit) return;
   if (tool === 'rod' && hit.point.y < WATER_Y) {
     const at = tapCastSpot(hit.point);   // RANCH: where your finger is on the water, and never nearer than the rod's tip
+    if (!at) { toast('Something is in the way. Cast from the other side'); return; }
     if (nearWater() && Math.hypot(at.x - player.pos.x, at.z - player.pos.z) < 11) doAction({ kind: 'cast', key: 'tap', at });   // FISHING: only water within reach
     else toast('Walk to the water to cast');
     return;
@@ -4526,7 +4541,7 @@ function frame() {
   if (S.look && !S.look.blank && S.look.pack === undefined) { S.look.pack = 'day'; S.look.packColor = '#f2a531'; setLook(body, S.look); }   // v0.1.150: looks made before the backpack get one (take it off in the Wardrobe)
   syncPackBtn();
   window.__ready = true;
-  window.__tidewell = { get castDbg() { return { state: fishing.state, land: [fishing.land.x, fishing.land.z], tip: [tipW.x, tipW.z], far: (() => { const p = castTargetFar(); return [p.x, p.z]; })() }; }, selectTool, renderer, farmApply, animals, ranch, pen, bridge, sit, grass, onGrass, nearAnimals, get pike() { return pike; }, get worldRod() { return worldRod; }, get rodState() { return rodState; }, scenery, pets, get merchant() { return merchant; }, THREE, scene, sun, hemi, TOD, camera, player, get S() { return S; }, fishing, settings, decor, cropIcon, farm, get body() { return body; }, fishIcon, spots, dex, tackle, reel, farmToolMesh, plots, lotView, get clr() { return clr; }, inRock, get dig() { return digModels; }, setLook: (l) => { for (const b of Object.values(bodies)) setLook(b, l); }, joy };   // used by tools/ (screenshots, tests)
+  window.__tidewell = { castCheck: (x, z) => ({ water: aimWater(x, z), cross: deckBetween(player.pos.x, player.pos.z, x, z) }), get castDbg() { return { state: fishing.state, land: [fishing.land.x, fishing.land.z], tip: [tipW.x, tipW.z], far: (() => { const p = castTargetFar(); return [p.x, p.z]; })() }; }, selectTool, renderer, farmApply, animals, ranch, pen, bridge, sit, grass, onGrass, nearAnimals, get pike() { return pike; }, get worldRod() { return worldRod; }, get rodState() { return rodState; }, scenery, pets, get merchant() { return merchant; }, THREE, scene, sun, hemi, TOD, camera, player, get S() { return S; }, fishing, settings, decor, cropIcon, farm, get body() { return body; }, fishIcon, spots, dex, tackle, reel, farmToolMesh, plots, lotView, get clr() { return clr; }, inRock, get dig() { return digModels; }, setLook: (l) => { for (const b of Object.values(bodies)) setLook(b, l); }, joy };   // used by tools/ (screenshots, tests)
   clock.getDelta();
   requestAnimationFrame(frame);
   // Everything else loads quietly in the background, one pack at a time so the game stays smooth:
