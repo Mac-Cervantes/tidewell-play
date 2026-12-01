@@ -15,6 +15,7 @@ import { audio } from './audio.js';   // all sound lives in audio.js; the calls 
 import { weather } from './weather.js';   // rain lives in weather.js; hooks: initWeather(), weather.frame(), renderWx()
 import * as ranch from './ranch.js';   // RANCH (try/ranch): wild cows that roam the grass; hooks marked RANCH below
 import * as bridge from './bridge.js';   // RANCH: the bridge over the big lake
+import * as cabin from './cabin.js';   // CABIN: your log cabin, pebbles and stone live in cabin.js; hooks marked CABIN below
 import * as pen from './pen.js';   // RANCH (try/ranch): the cow pen, milk, wood and driftwood live in pen.js; hooks marked RANCH below
 import * as animals from './animals.js';   // ANIMALS (try/chickens): coop, hens and eggs live in animals.js; hooks marked ANIMALS below
 import * as pets from './pets.js';   // PETS (try/pets): the companion that follows you lives in pets.js; hooks marked PETS below
@@ -262,9 +263,9 @@ function groundColor(x, z) {
 }
 let groundMesh;
 function buildGround() {
-  const geo = new THREE.PlaneGeometry(90, 88, 150, 146);
+  const geo = new THREE.PlaneGeometry(90, 96, 150, 160);   // 8 m deeper since the far meadow (v0.1.171): z -27..69
   geo.rotateX(-Math.PI / 2);
-  geo.translate(0, 0, 17);
+  geo.translate(0, 0, 21);
   const pos = geo.attributes.position;
   const colors = new Float32Array(pos.count * 3);
   for (let i = 0; i < pos.count; i++) {
@@ -420,6 +421,7 @@ const townFence = [];   // fence pieces and gate banners, moved together
 const _ps = { a: null, b: null };
 function petSolid(x, z) {
   if (pen.solid(x, z)) return true;   // RANCH: the cow pen and its milk can
+  if (cabin.solid(x, z)) return true;   // CABIN
   for (const n of [higgins, fishel, pike, rosa]) if (n && n.pos && Math.hypot(x - n.pos.x, z - n.pos.z) < 0.6) return true;
   if (Math.abs(x - FISHEL_STALL.x) < 1.3 && Math.abs(z - FISHEL_STALL.z) < 1.05) return true;
   if (rosa) { const c = Math.cos(ROSA_CART.r), sn = Math.sin(ROSA_CART.r), dx = x - ROSA_CART.x, dz = z - ROSA_CART.z; if (Math.abs(dx * c - dz * sn) < 1.0 && Math.abs(dx * sn + dz * c) < 1.5) return true; }
@@ -1064,7 +1066,7 @@ const endJoy = (e) => {
   const quick = !joy.far && !wasAim && e.timeStamp - joy.t0 < 300;
   joy.id = null; joy.dx = joy.dy = 0; joyBase.hidden = true;
   if (wasAim) endAim(e.type === 'pointerup');
-  else if (quick && e.type === 'pointerup') { if (decor.on) decorTap(e.clientX, e.clientY); else if (!(pen.building() && pen.tap(e.clientX, e.clientY)) && !pets.tap(e.clientX, e.clientY) && !animals.tap(e.clientX, e.clientY) && !ranch.tap(e.clientX, e.clientY) && !pen.tap(e.clientX, e.clientY)) handleTap(e.clientX, e.clientY); }   /* PETS: a tap on your pet opens its buttons */   // ANIMALS: a tap on the coop or pond opens its card
+  else if (quick && e.type === 'pointerup') { if (decor.on) decorTap(e.clientX, e.clientY); else if (!(pen.building() && pen.tap(e.clientX, e.clientY)) && !pets.tap(e.clientX, e.clientY) && !animals.tap(e.clientX, e.clientY) && !ranch.tap(e.clientX, e.clientY) && !pen.tap(e.clientX, e.clientY) && !cabin.tap(e.clientX, e.clientY)) handleTap(e.clientX, e.clientY); }   /* PETS: a tap on your pet opens its buttons */   // ANIMALS: a tap on the coop or pond opens its card
 };
 canvas.addEventListener('pointerup', endJoy); canvas.addEventListener('pointercancel', endJoy);
 document.addEventListener('gesturestart', e => e.preventDefault());
@@ -1517,6 +1519,7 @@ function tillable(c) {
   if (weedBlocks(c.x + ',' + c.z)) return false;
   if (decorOcc.has(c.x + ',' + c.z)) return false;
   if (pen.taken(c.x, c.z)) return false;   // RANCH: the cow pen
+  if (cabin.taken(c.x, c.z)) return false;   // CABIN
   return !NO_TILL.some(([x, z, r]) => Math.hypot(c.x + 0.5 - x, c.z + 0.5 - z) < r);
 }
 let plotMat, rowMat;
@@ -2368,7 +2371,7 @@ function updateGrass(dt) {
   grass.dt = dt;
   if (!body || !body.puppet || !M.dummy) return;
   if (grass.body && grass.body !== body) { grass.body.sit = null; grass.body = null; grass.on = false; }   // changed outfit mid-sit
-  const busy = dlg.open || decor.on || farm.mode !== 'off' || ward.on || fishing.state !== 'idle' || sit.w > 0 || store.inside();
+  const busy = dlg.open || decor.on || farm.mode !== 'off' || ward.on || fishing.state !== 'idle' || sit.w > 0 || indoors();
   if (grass.on) { if (Math.hypot(joy.dx, joy.dy) > 0.35 || busy) grassUp(); return; }
   const still = !player.moving && !player.walkTo && Math.hypot(joy.dx, joy.dy) < 0.05 && tool === 'none' && !busy && !anim.sitting(body);
   grass.idle = still ? grass.idle + dt : 0;
@@ -2650,6 +2653,7 @@ function setTOD(k) {
   document.querySelectorAll('#todSeg button').forEach(b => b.classList.toggle('on', b.dataset.t === k));
   document.getElementById('todIcon').innerHTML = svg({ morning: 'sunrise', day: 'sun', evening: 'sunset', night: 'moon' }[k], k === 'night' ? '#5a6aaa' : '#f2a531', 18, 2.4);
 }
+function indoors() { return store.inside() || cabin.inside(); }   // inside Nell's store or your cabin
 function currentTOD() { return (settings.debug && settings.todOverride) || timeOfDay(); }
 let clockMin = -1;
 function tickClock() {
@@ -2715,6 +2719,7 @@ function decorCellOK(k) {
   if (x >= 1 && x <= 4 && z <= -3) return false;                      // the dock entrance
   if (decorOcc.has(k) || plots.has(k)) return false;
   if (pen.taken(x, z)) return false;   // RANCH: the cow pen
+  if (cabin.taken(x, z)) return false;   // CABIN
   return !NO_TILL.some(([nx, nz, r]) => Math.hypot(x + 0.5 - nx, z + 0.5 - nz) < r);
 }
 function ghostValid(gh) { return cellsOf(gh.id, gh.x, gh.z, gh.r).every(decorCellOK); }
@@ -3347,11 +3352,13 @@ let boardNotes = null, boardSig = '', noteKit = null;
 const LOT_DEPTH = 6.75, LOT_X = 14;
 // The lake lot is two strips deep and one purchase; the old woods and the deep woods sit one strip further back, so there are
 // still four lots to farm plus the lake (Mac, Nov 28: "the lake lot should be one lot to buy", "push all the lots from the lake down").
-const LOT_STRIPS = [1, 2, 1, 1];
-const LOTS = LOT_STRIPS.map((n, i) => { const at = LOT_STRIPS.slice(0, i).reduce((a, b) => a + b, 0); return { id: 'back' + (i + 1), i, strips: n, z0: FENCE_Z0 + at * LOT_DEPTH, z1: FENCE_Z0 + (at + n) * LOT_DEPTH }; });
+// v0.1.171 (Mac: "add a meadow lot between the current 1 & 2 lots pushing everything else back"): 'mead2' is the far meadow. The older lots keep
+// their ids and their dice (`seed`), so what a harbor cleared stays cleared; they just sit one strip further back.
+const LOT_STRIPS = [1, 1, 2, 1, 1], LOT_IDS = ['back1', 'mead2', 'back2', 'back3', 'back4'], LOT_SEEDS = [0, 4, 1, 2, 3];
+const LOTS = LOT_STRIPS.map((n, i) => { const at = LOT_STRIPS.slice(0, i).reduce((a, b) => a + b, 0); return { id: LOT_IDS[i], seed: LOT_SEEDS[i], i, strips: n, z0: FENCE_Z0 + at * LOT_DEPTH, z1: FENCE_Z0 + (at + n) * LOT_DEPTH }; });
 const LOTS_BACK = LOTS[LOTS.length - 1].z1;
-const LOT_PRICES = [1000, 4000, 6000, 15000], LOT_LEVELS = [3, 5, 8, 12];   // the 1st, 2nd… lot you buy
-const LOT_NAMES = { back1: 'The meadow', back2: 'The lake lot', back3: 'The old woods', back4: 'The deep woods' };
+const LOT_PRICES = [1000, 2500, 4000, 6000, 15000], LOT_LEVELS = [3, 4, 5, 8, 12];   // the 1st, 2nd… lot you buy
+const LOT_NAMES = { back1: 'The meadow', mead2: 'The far meadow', back2: 'The lake lot', back3: 'The old woods', back4: 'The deep woods' };
 const PATH_HALF = 1.3;
 const lotView = {};   // id -> { weeds: Group }
 let saleSign = null;
@@ -3399,14 +3406,16 @@ const LOT_ROOM = { grass_large: 0.45, rock_smallA: 0.45, plant_bush: 0.5, stump_
 function buildLots(T) {
   // side lots from v0.1.35–37 are gone; no carry-over (Mac: "you can clear the saves")
   S.lots = (S.lots || []).filter(id => LOTS.some(l => l.id === id));
+  // a harbor that owned the lake lot before the far meadow existed gets the far meadow for free, already cleared (its own things may stand there)
+  if (S.lots.includes('back2') && !S.lots.includes('mead2')) { S.lots = LOT_IDS.filter(id => id === 'mead2' || S.lots.includes(id)); S.cleared = [...(S.cleared || []), ...Array.from({ length: 64 }, (_, i) => 'mead2:' + i)]; setTimeout(() => toast('A new meadow joined your land! The lake moved one lot back.'), 5000); }
   S.cleared = (S.cleared || []).filter(k => k.startsWith('home:') || LOTS.some(l => k.startsWith(l.id + ':')));
   for (const o of homeBushes) { if (isCleared(o)) o.visible = false; else if (hitsOn(o)) sizeByHits(o); }
   const wood = new THREE.MeshStandardMaterial({ color: 0x8a5a34, roughness: 0.85 });
   for (const l of LOTS) {
-    const v = lotView[l.id] = { weeds: new THREE.Group() }, R = mulberry32(977 * (l.i + 3));
+    const v = lotView[l.id] = { weeds: new THREE.Group() }, R = mulberry32(977 * (l.seed + 3));
     // overgrown: tall grass, rocks, stumps, bushes, logs and young trees, never on the path
     const kinds = ['grass_large', 'grass_large', 'grass_large', 'rock_smallA', 'plant_bush', 'stump_round', 'grass_large', 'log', 'rock_largeA', 'mushroom_redGroup', 'plant_bushLarge', 'tree_default'];
-    const R2 = mulberry32(4421 * (l.i + 5)), R3 = mulberry32(8087 * (l.i + 2)), R4 = mulberry32(6199 * (l.i + 7)), owned = S.lots.includes(l.id);
+    const R2 = mulberry32(4421 * (l.seed + 5)), R3 = mulberry32(8087 * (l.seed + 2)), R4 = mulberry32(6199 * (l.seed + 7)), owned = S.lots.includes(l.id);
     // 1) where the dice put everything (the same dice as ever, so what you've cleared stays cleared)
     const list = [];
     for (let i = 0; i < 64; i++) {
@@ -3751,6 +3760,7 @@ function tickClear(dt) {
     setOutline(null); (o.userData.hull || []).forEach(h => { h.visible = false; });
     S.cleared = [...(S.cleared || []), o.userData.key];
     pen.cleared(o.userData.kind);   // RANCH: trees, logs and stumps give wood for the cow pen
+    cabin.cleared(o.userData.kind);   // CABIN: rocks give stone
     woodLotCut(o);   // RANCH: in the wood lot a tree grows back
     if (S.hits) delete S.hits[o.userData.key];
     if (o.userData.solidR) solids.splice(solids.indexOf(o), 1);
@@ -3960,7 +3970,7 @@ function itemIcon(id) {
   if (it.kind === 'grass') return `<span class="ic seedpk">${GRASS_SVG(20)}</span>`;
   if (it.kind === 'crop') { const sc = it.special ? SPECIAL[it.special].color : col; return `<span class="ic${it.special ? ' sp-' + it.special : ''}" style="background:${sc}22;border:2px solid ${sc}">${cropImg(it.base || id, 26)}</span>`; }
   if (it.kind === 'seed') return `<span class="ic seedpk">${cropImg(it.crop, 20)}</span>`;
-  const k = it.kind === 'fish' ? 'fish' : it.kind === 'crop' ? 'fruit' : it.kind === 'bait' ? id : it.kind === 'feed' ? 'feed' : it.kind === 'fert' ? 'fert' : it.kind === 'decor' ? it.decor : it.kind === 'wood' ? 'wood' : 'seeds';   // RANCH: wood
+  const k = it.kind === 'fish' ? 'fish' : it.kind === 'crop' ? 'fruit' : it.kind === 'bait' ? id : it.kind === 'feed' ? 'feed' : it.kind === 'fert' ? 'fert' : it.kind === 'decor' ? it.decor : it.kind === 'wood' ? (ICON[id] ? id : 'wood') : 'seeds';   // RANCH: wood
   return `<span class="ic" style="background:${col}22;border:2px solid ${col}">${svg(k, col, 22)}</span>`;
 }
 function renderBag() {
@@ -4016,7 +4026,8 @@ document.querySelectorAll('[data-dbg]').forEach(b => b.addEventListener('click',
   if (!settings.debug) return;
   const k = b.dataset.dbg;
   if (k === 'coins') { S.coins += 1000; toast('+1,000 coins'); }
-  if (k === 'lake') { let n = 0; while (S.level < 8 && n++ < 900) addXP(20); S.lots = ['back1', 'back2']; S.tools = [...GEAR_ORDER]; S.coins += 3000; addItem('wood', 45); refreshLots(); renderFarmTray(); renderHotbar(); commit(); toast('Lake test: both lake lots, all tools, +3,000 coins, +45 wood'); }   // RANCH
+  if (k === 'lake') { let n = 0; while (S.level < 8 && n++ < 900) addXP(20); S.lots = ['back1', 'mead2', 'back2']; S.tools = [...GEAR_ORDER]; S.coins += 3000; addItem('wood', 45); refreshLots(); renderFarmTray(); renderHotbar(); commit(); toast('Lake test: both lake lots, all tools, +3,000 coins, +45 wood'); }   // RANCH
+  if (k.startsWith('cabin')) { if (k === 'cabinkit') { let n = 0; while (S.level < 3 && n++ < 400) addXP(20); S.coins += 2000; } cabin.debugDo(k.slice(5)); }   // CABIN
   if (k === 'ranch') { let n = 0; while (S.level < 6 && n++ < 600) addXP(20); S.coins += 3000; addItem('wood', 20); renderHotbar(); toast('Ranch test: town level 6, +3,000 coins, +20 wood'); }   // RANCH   // RANCH (try/ranch): the sheep wool test field
   if (k === 'seeds') { for (const id of CROP_ORDER) addItem(CROPS[id].seed, 5); toast('+5 of every seed'); }
   if (k === 'bait') { addItem('worm', 10); addItem('shrimp', 10); addItem('lure', 3); toast('+10 worms, +10 shrimp, +3 glow lures'); }
@@ -4148,7 +4159,7 @@ async function updCheck() {
   upd.busy = false;
 }
 function updSafe() {
-  return !busyForLevelCard() && !decor.on && fishing.state === 'idle' && !store.inside() && !document.body.classList.contains('inmenu') && document.getElementById('levelUp').hidden && !document.hidden;
+  return !busyForLevelCard() && !decor.on && fishing.state === 'idle' && !indoors() && !document.body.classList.contains('inmenu') && document.getElementById('levelUp').hidden && !document.hidden;
 }
 function updTick() {
   if (!upd.want) return;
@@ -4263,6 +4274,7 @@ function update(dt) {
     animals.block(np, player.pos);   // ANIMALS: the coop is solid
     ranch.block(np, player.pos);   // RANCH: so are the cows
     pen.block(np, player.pos);   // RANCH: and the cow pen
+    cabin.block(np, player.pos);   // CABIN
     const moved = Math.hypot(np.x - player.pos.x, np.z - player.pos.z) / Math.max(dt, 1e-4);   // ANIM: legs follow the real speed (a wall stops them)
     player.pos.copy(np);
     const yaw = Math.atan2(mv.x, mv.z);
@@ -4275,6 +4287,7 @@ function update(dt) {
   animals.frame(dt, elapsed);   // ANIMALS: hens wander, peck, follow and lay
   ranch.frame(dt, elapsed);   // RANCH: the cows roam, graze and moo
   pen.frame(dt, elapsed);   // RANCH: the pen, the milk can, driftwood
+  cabin.frame(dt, elapsed);   // CABIN: the build site, scaffolding, pebbles
   bridge.frame(dt, elapsed); tickWoodLot(dt);   // RANCH: the bridge's outline; trees growing back in the wood lot
   pets.frame(dt, elapsed);   // PETS: your pet follows, drifts, sleeps and swims
   if (player.moving) player.faceYaw = null;
@@ -4310,7 +4323,7 @@ function update(dt) {
     anim.pose(b);   // ANIM: run lean, idle breathing
   }
   if (body) { body.root.updateMatrixWorld(true); applyRodPose(dt); applyFarmPose(dt); }
-  setUse(pen.driftUse() || pickUse() || bridge.pickUse() || pen.pickUse() || animals.pickUse() || ranch.pickUse() || pets.pickUse());   // ANIMALS: Collect / Pet / Feed, only when nothing else wants the button. PETS: Adopt / Wake / Come, last in line
+  setUse(pen.driftUse() || cabin.pebbleUse() || pickUse() || bridge.pickUse() || cabin.pickUse() || pen.pickUse() || animals.pickUse() || ranch.pickUse() || pets.pickUse());   // ANIMALS: Collect / Pet / Feed, only when nothing else wants the button. PETS: Adopt / Wake / Come, last in line
   updateMarker(dt);
   updateLine(dt);
   updateMoonPath();
@@ -4428,7 +4441,7 @@ function updateMonster(m, dt) {
 
 function frame() {
   const dt = Math.min(0.05, clock.getDelta());
-  if (store.frame(dt)) { requestAnimationFrame(frame); return; }   // STORE: inside the shop, it draws the frame
+  if (store.frame(dt) || cabin.indoor(dt)) { requestAnimationFrame(frame); return; }   // STORE, CABIN: inside the shop or your cabin, it draws the frame
   update(dt);
   syncPuppets();
   renderer.render(scene, camera);
@@ -4490,20 +4503,22 @@ function frame() {
     respawnDecor: (rec) => { despawnDecor(rec); spawnDecor(rec); }, fenceZ: () => FENCE_Z, wet: (x, z) => spots.onBank(x, z), busy: () => decor.on || farm.mode !== 'off' || fishing.state !== 'idle' || ward.on || dlg.open });
   // RANCH: what ranch.js borrows from this file
   // RANCH: what pen.js and bridge.js borrow from this file
-  bridge.init({ THREE, scene, camera, groundY, player, get S() { return S; }, svg, commit, addItem, invCount, addXP, toast, audio, renderHotbar, lotOwned, busy: () => decor.on || farm.mode !== 'off' || fishing.state !== 'idle' || ward.on || dlg.open || store.inside() });
+  cabin.init({ THREE, scene, camera, renderer, joy, dlg, get body() { return body; }, locomote, anim, syncPuppet, currentTOD, setUse, exposure: () => TOD[todKey].exp, snapCamera: () => { camFocus.set(camClampX(player.pos.x), player.y || 0, player.pos.z); }, groundY, player, get S() { return S; }, settings, ICON, svg, commit, addItem, invCount, addXP, toast, audio, renderHotbar, walkable, solid: petSolid, fenceZ: () => FENCE_Z, driftAt: () => (pen.st().drift || {}).at,
+    cellOK: (x, z) => decorCellOK(x + ',' + z), busy: () => decor.on || farm.mode !== 'off' || fishing.state !== 'idle' || ward.on || dlg.open || indoors() || pen.building() });   // CABIN
+  bridge.init({ THREE, scene, camera, groundY, player, get S() { return S; }, svg, commit, addItem, invCount, addXP, toast, audio, renderHotbar, lotOwned, busy: () => decor.on || farm.mode !== 'off' || fishing.state !== 'idle' || ward.on || dlg.open || indoors() });
   pen.init({ THREE, scene, camera, groundY, player, get S() { return S; }, settings, ICON, svg, cropIcon, commit, addItem, invCount, addXP, toast, audio, renderHotbar, walkable, solid: petSolid, fenceZ: () => FENCE_Z,
-    cellOK: (x, z) => decorCellOK(x + ',' + z), busy: () => decor.on || farm.mode !== 'off' || fishing.state !== 'idle' || ward.on || dlg.open || store.inside() });
+    cellOK: (x, z) => decorCellOK(x + ',' + z), busy: () => decor.on || farm.mode !== 'off' || fishing.state !== 'idle' || ward.on || dlg.open || indoors() });
   ranch.init({ THREE, scene, camera, groundY, player, currentTOD, audio, plots, walkable, solid: petSolid, toast, commit, cropIcon, fenceZ: () => FENCE_Z, wet: (x, z) => spots.isWet(x, z) || spots.onBank(x, z),
     lotOwned, lotBox: (id) => { const l = LOTS.find(q => q.id === id); return l ? { x0: -LOT_X + 1, x1: LOT_X - 1, z0: l.z0 + 0.5, z1: l.z1 - 0.5, lot: true } : null; },
     // ground a wild animal can stand on in its lot, owned or not: not in a tree, rock, stump, log or bush (grass and mushrooms are fine)
     wildFree: (x, z) => { const w = weedCells.get(cellKey({ x: Math.floor(x), z: Math.floor(z) })); return !(w && w.some(o => !isCleared(o) && !/grass|mushroom/.test(o.userData.kind))); },
     decorAt: (x, z) => S.decor.some(r => { const [w, d] = footprint(r.id, r.r || 0); return x > r.x - 0.3 && x < r.x + w + 0.3 && z > r.z - 0.3 && z < r.z + d + 0.3; }),
-    busy: () => decor.on || farm.mode !== 'off' || fishing.state !== 'idle' || ward.on || dlg.open || store.inside() });
+    busy: () => decor.on || farm.mode !== 'off' || fishing.state !== 'idle' || ward.on || dlg.open || indoors() });
   // PETS: everything pets.js borrows from this file (before saved decor is put back: the fish bowl is decor)
   pets.init({ THREE, scene, camera, groundY, floorY, parseGLB, player, get S() { return S; }, ICON, svg, commit, addItem, invCount, addXP, toast, audio, renderHotbar, currentTOD, walkable, solid: petSolid, fishing, addSplash, WATER_Y, DOCK,
     rest: () => grass.on && body && body.sit && body.sit.w > 0.6 ? { x: player.pos.x, z: player.pos.z, yaw: player.yaw } : null,   // SIT-GRASS: where the pet curls up
     active: () => farm.mode !== 'off' || decor.on || fishing.state !== 'idle' || performance.now() - touchAt < 600,   // you're doing something, even standing still
-    npcs: () => [higgins, fishel, pike, rosa].filter(Boolean).map(n => n.pos), busy: () => decor.on || farm.mode !== 'off' || ward.on || dlg.open || store.inside(),
+    npcs: () => [higgins, fishel, pike, rosa].filter(Boolean).map(n => n.pos), busy: () => decor.on || farm.mode !== 'off' || ward.on || dlg.open || indoors(),
     removeDecor: (rec) => { despawnDecor(rec); const i = S.decor.indexOf(rec); if (i >= 0) S.decor.splice(i, 1); },
     toggleNight: () => { if (!settings.debug) { toast('Night / day works in the Debug harbor'); return; } settings.todOverride = currentTOD() === 'night' ? 'day' : 'night'; storeSettings(settings); setTOD(currentTOD()); } });
   // FISHING: everything the fishing files borrow from this file, in one place
@@ -4514,7 +4529,7 @@ function frame() {
       project: (x, y, z) => { _fp.set(x, y, z).project(camera); return { x: (_fp.x + 1) / 2 * innerWidth, y: (1 - _fp.y) / 2 * innerHeight, z: _fp.z }; },
       waterAt: (nx, ny) => { _fp.set(nx, ny, 0.5).unproject(camera).sub(camera.position).normalize(); if (_fp.y > -0.05) return null; const t = (WATER_Y - camera.position.y) / _fp.y; return { x: camera.position.x + _fp.x * t, z: camera.position.z + _fp.z * t }; },
       hasBait: () => !!bestBait(), holdingRod: () => tool === 'rod', fishelPos: () => fishel && fishel.pos,
-      busy: () => decor.on || ward.on || dlg.open || store.inside() || anySheet(), quiet: () => decor.on || ward.on || dlg.open || store.inside() };
+      busy: () => decor.on || ward.on || dlg.open || indoors() || anySheet(), quiet: () => decor.on || ward.on || dlg.open || indoors() };
     // TACKLE: what the rods file borrows on top of that
     Object.assign(fishApi, { parseGLB, DOCK, bodies: () => Object.values(bodies), worldRod: () => worldRod && { rod: worldRod, tip: worldRodTip },
       fishingBusy: () => fishing.state !== 'idle', fishingPlace: () => fishing.place, freshNear: (x, z) => !!spots.freshTarget(x, z) });
@@ -4541,7 +4556,7 @@ function frame() {
   if (S.look && !S.look.blank && S.look.pack === undefined) { S.look.pack = 'day'; S.look.packColor = '#f2a531'; setLook(body, S.look); }   // v0.1.150: looks made before the backpack get one (take it off in the Wardrobe)
   syncPackBtn();
   window.__ready = true;
-  window.__tidewell = { castCheck: (x, z) => ({ water: aimWater(x, z), cross: deckBetween(player.pos.x, player.pos.z, x, z) }), get castDbg() { return { state: fishing.state, land: [fishing.land.x, fishing.land.z], tip: [tipW.x, tipW.z], far: (() => { const p = castTargetFar(); return [p.x, p.z]; })() }; }, selectTool, renderer, farmApply, animals, ranch, pen, bridge, sit, grass, onGrass, nearAnimals, get pike() { return pike; }, get worldRod() { return worldRod; }, get rodState() { return rodState; }, scenery, pets, get merchant() { return merchant; }, THREE, scene, sun, hemi, TOD, camera, player, get S() { return S; }, fishing, settings, decor, cropIcon, farm, get body() { return body; }, fishIcon, spots, dex, tackle, reel, farmToolMesh, plots, lotView, get clr() { return clr; }, inRock, get dig() { return digModels; }, setLook: (l) => { for (const b of Object.values(bodies)) setLook(b, l); }, joy };   // used by tools/ (screenshots, tests)
+  window.__tidewell = { cabin, castCheck: (x, z) => ({ water: aimWater(x, z), cross: deckBetween(player.pos.x, player.pos.z, x, z) }), get castDbg() { return { state: fishing.state, land: [fishing.land.x, fishing.land.z], tip: [tipW.x, tipW.z], far: (() => { const p = castTargetFar(); return [p.x, p.z]; })() }; }, selectTool, renderer, farmApply, animals, ranch, pen, bridge, sit, grass, onGrass, nearAnimals, get pike() { return pike; }, get worldRod() { return worldRod; }, get rodState() { return rodState; }, scenery, pets, get merchant() { return merchant; }, THREE, scene, sun, hemi, TOD, camera, player, get S() { return S; }, fishing, settings, decor, cropIcon, farm, get body() { return body; }, fishIcon, spots, dex, tackle, reel, farmToolMesh, plots, lotView, get clr() { return clr; }, inRock, get dig() { return digModels; }, setLook: (l) => { for (const b of Object.values(bodies)) setLook(b, l); }, joy };   // used by tools/ (screenshots, tests)
   clock.getDelta();
   requestAnimationFrame(frame);
   // Everything else loads quietly in the background, one pack at a time so the game stays smooth:
@@ -4550,7 +4565,7 @@ function frame() {
   // sprout stay only as a safety net for a very slow connection.)
   setTimeout(async () => {
     await ensureFish();
-    pen.start(); bridge.start();   // RANCH: the pen and Nell's ranch items (before the cows, which live in it), and the bridge
+    pen.start(); bridge.start(); cabin.start();   // CABIN   // RANCH: the pen and Nell's ranch items (before the cows, which live in it), and the bridge
     ranch.start();   // RANCH: the cows, built in code (no pack to load)
     animals.start();   // ANIMALS: hens, eggs and the bubble are built here, in the background (before the shop's inside, which lists them)
     pets.start();   // PETS: the pet and its buttons, built in code (no pack to load)

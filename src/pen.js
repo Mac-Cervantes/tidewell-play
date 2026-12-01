@@ -15,6 +15,7 @@
 // Other files carry small hooks marked "RANCH": main.js (init, start, frame, block, tap, pickUse, cell checks, wood from
 // clearing, the bag) and ranch.js.
 import { ITEMS, STORE, ORDERS } from './data.js';
+import { wantsWood } from './cabin.js';   // CABIN: the cabin's blueprint starts the driftwood too
 
 export const RANCH = {
   level: 6,              // town level where Nell starts selling the ranch
@@ -281,7 +282,7 @@ function addSquare(k) {
 // ---------- driftwood: 3 pieces wash up on the beach each day ----------
 // It starts when you buy the blueprint that needs wood, and its sparkle (the hint) stops once you've picked a piece up
 // (Mac, Nov 27: "Start it when they buy a blueprint and it's their necessary resource then turn it off when they first pick it up").
-const driftOn = () => { const s = st(); return s.bp || !!s.pen || !!(s.bridge && (s.bridge.bp || s.bridge.built)); };   // the pen's blueprint or the bridge's
+const driftOn = () => { const s = st(); return s.bp || !!s.pen || !!(s.bridge && (s.bridge.bp || s.bridge.built)) || wantsWood(); };   // the pen's blueprint or the bridge's
 const today = () => { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); };
 function tideDrift() {
   const s = st(), d = today();

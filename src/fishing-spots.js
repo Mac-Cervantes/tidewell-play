@@ -9,19 +9,19 @@ import { BAIT_HELP } from './data.js';
 let A = null, THREE = null;
 
 // ---------- the river and the lake (math only: also used by the ground before init) ----------
-export const RIVER = { x: -14.7, amp: 0.3, half: 1.6, bank: 0.8, depth: 0.8, zEnd: 42.25 };   // 42.25: the lots reach one strip further back since the lake lot became two strips deep   // runs from the woods behind the lots down to the sea
+export const RIVER = { x: -14.7, amp: 0.3, half: 1.6, bank: 0.8, depth: 0.8, zEnd: 49.0 };   // 49: one more strip since the far meadow (v0.1.171)   // 42.25: the lots reach one strip further back since the lake lot became two strips deep   // runs from the woods behind the lots down to the sea
 // the far bank's edge moved this much left of where it was in v0.1.57 (things on the far side move with it)
 export const innerBank = (z) => riverX(z) + RIVER.half + RIVER.bank;   // the home side's dry edge
 // the camera leans left as you near the river, by as much as the river grew, so its far bank stays in view
 export const camLean = (x, z) => z > -3.5 && x < -8 ? -Math.min(1, (-8 - x) / 3) * Math.max(0, -farShift() + 0.6) : 0;
 export const farShift = () => (RIVER.x - RIVER.half - RIVER.bank) - (-15.5);
 // rocks in the river (Mac, v0.1.61): hot spots where the rarer river fish bite more often (FISH rows with `rocks`)
-export const RIVER_ROCKS = [{ z: -1.4, s: 1 }, { z: 3.4, s: -1 }, { z: 8.6, s: 1 }, { z: 13.8, s: -1 }, { z: 19.5, s: 1 }, { z: 25.5, s: -1 }, { z: 31, s: 1 }]
+export const RIVER_ROCKS = [{ z: -1.4, s: 1 }, { z: 3.4, s: -1 }, { z: 8.6, s: 1 }, { z: 13.8, s: -1 }, { z: 19.5, s: 1 }, { z: 25.5, s: -1 }, { z: 31, s: 1 }, { z: 37.5, s: -1 }, { z: 43, s: 1 }]
   .map(r => ({ ...r, x: RIVER.x + Math.sin(r.z * 0.5) * RIVER.amp + r.s * RIVER.half * 0.5 }));
 export const nearRocks = (x, z) => RIVER_ROCKS.some(r => Math.hypot(r.x - x, r.z - z) < 1.8);
 // RANCH (try/ranch, Mac Nov 26: "Let's make it two lots big and connected to the river"): the lake now lies across the thicket and
 // the old woods (lots 2 and 3), crosses the path and runs into the river on its left. It was { x: -8.2, z: 17.7, rx: 5.7, rz: 2.5 }.
-export const LAKE = { x: -4.0, z: 21.0, rx: 11.4, rz: 5.6, lot: 'back2' };
+export const LAKE = { x: -4.0, z: 27.75,   /* one strip further back since the far meadow (v0.1.171); it was 21.0 */ rx: 11.4, rz: 5.6, lot: 'back2' };
 const smooth = (a, b, t) => { t = Math.min(1, Math.max(0, (t - a) / (b - a))); return t * t * (3 - 2 * t); };
 export const riverX = (z) => RIVER.x + Math.sin(z * 0.5) * RIVER.amp;
 function riverWet(x, z) {
@@ -119,8 +119,8 @@ function buildBucket() {
 }
 // the fresh water: one flat sheet under the land where the river and lake are dug out, same look as the sea
 function buildFreshWater() {
-  const geo = new THREE.PlaneGeometry(29, 38, 29, 38);
-  geo.rotateX(-Math.PI / 2); geo.translate(-3.5, A.WATER_Y, 25.5);   // x -18..11, z 6.5..44.5 (the sea's own sheet reaches z 7); RANCH: wider, for the big lake
+  const geo = new THREE.PlaneGeometry(29, 45, 29, 45);
+  geo.rotateX(-Math.PI / 2); geo.translate(-3.5, A.WATER_Y, 29);   // z 6.5..51.5 since the far meadow; it was   // x -18..11, z 6.5..44.5 (the sea's own sheet reaches z 7); RANCH: wider, for the big lake
   const m = new THREE.Mesh(geo, A.waterMat); m.receiveShadow = true; A.scene.add(m);
 }
 
@@ -190,6 +190,6 @@ export function sweepSave() {
   S.plots = (S.plots || []).filter(p => !onBank(p.x + 0.5, p.z + 0.5));
   let back = 0;
   S.decor = (S.decor || []).filter(d => { if (!onBank(d.x + 0.5, d.z + 0.5)) return true; A.addItem('decor_' + d.id, 1); back++; return false; });
-  if (back) setTimeout(() => A.toast(`The lake has grown! ${back} thing${back > 1 ? 's' : ''} from its shore went back in your bag`), 2500);   // RANCH: tell the player why
+  if (back) setTimeout(() => A.toast(`The lake moved! ${back} thing${back > 1 ? 's' : ''} from its shore went back in your bag`), 2500);   // RANCH: tell the player why
   if (S.pos && isWet(S.pos[0], S.pos[1])) S.pos = null;
 }

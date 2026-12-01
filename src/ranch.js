@@ -22,7 +22,7 @@ const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 // animals with a big head").
 const SHEEP = { wool: 'bumps', woolSize: 0.85, headSize: 0.85 }, LAMB = { wool: 'bumps', woolSize: 0.85 }, COW = { headSize: 0.75 };
 const SMALL = { headSize: 0.8 };   // the bull, goat and pig (Mac, Nov 25: "Shrink bull pig and goat heads to 80 percent")
-const HERD = [{ sp: 'cow', ...COW, lot: 'back1' }, { sp: 'cow', ...COW, lot: 'back1' }, { sp: 'cow', baby: true, mom: 0, lot: 'back1' }, { sp: 'bull', ...SMALL, lot: 'back1' },
+const HERD = [{ sp: 'cow', ...COW, lot: 'back1' }, { sp: 'cow', ...COW, lot: 'mead2' }, { sp: 'cow', baby: true, mom: 0, lot: 'back1' }, { sp: 'bull', ...SMALL, lot: 'mead2' },   /* cows roam both meadows (v0.1.171) */
   // the sheep (Mac, Nov 25): H1 "bumps all over" wool at 85% ("I like h1 @ 85%") and the head at 85% ("Sheep head at 85% is good")
   { sp: 'sheep', ...SHEEP, lot: 'back2' }, { sp: 'sheep', ...SHEEP, lot: 'back2' }, { sp: 'sheep', baby: true, mom: 4, ...LAMB, lot: 'back2' }, { sp: 'goat', ...SMALL, lot: 'back3' }, { sp: 'goat', baby: true, mom: 7, lot: 'back3' }, { sp: 'pig', ...SMALL, lot: 'back4' }, { sp: 'pig', baby: true, mom: 9, lot: 'back4' }];
 // Each kind keeps to its own lot, as if it likes it there (Mac, Nov 28: "keep them on their lots so it seems they prefer that biome"):

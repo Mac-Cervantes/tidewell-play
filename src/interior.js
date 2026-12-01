@@ -110,10 +110,11 @@ export function create(A, { STORE }) {
     }
     r.dispose(); r.forceContextLoss(); }
   for (const id of STORE.tools) pics['tool:' + id] = A.svg(id, '#2b2140', 44, 2);
-  const picOf = (kind, id) => kind === 'extra' ? STORE.extra.items[id].pic() : kind === 'tool' ? pics['tool:' + id] : pics[id];   // ANIMALS: 'extra' = a tab another file adds (STORE.extra)
+  const xItems = (kind) => (kind === 'house' ? STORE.house : STORE.extra).items, isX = (kind) => kind === 'extra' || kind === 'house';   // CABIN: 'house' = a second added tab (STORE.house)
+  const picOf = (kind, id) => isX(kind) ? xItems(kind)[id].pic() : kind === 'tool' ? pics['tool:' + id] : pics[id];   // ANIMALS: 'extra' = a tab another file adds (STORE.extra)
 
   // ---------- what things cost and whether you can have them ----------
-  const info = (kind, id) => kind === 'extra' ? STORE.extra.items[id].info() : kind === 'tool'
+  const info = (kind, id) => isX(kind) ? xItems(kind)[id].info() : kind === 'tool'
     ? { name: TOOLS[id].name, price: TOOLS[id].price, level: TOOLS[id].level, own: A.hasTool(id), once: true, blurb: 'For ' + TOOLS[id].does }
     : { name: DECOR[id].name, price: DECOR[id].buy, level: DECOR[id].level || 0, own: false, once: false, have: A.invCount('decor_' + id) };
   const locked = (it) => A.S.level < it.level;
@@ -163,7 +164,7 @@ export function create(A, { STORE }) {
 #stList .card { width: min(400px, 100%); background: #fffcf4; border: 2px solid #2b2140; border-radius: 18px; padding: 12px; display: flex; flex-direction: column; gap: 9px; box-shadow: 0 5px 0 rgba(43,33,64,.25); animation: stUp .22s cubic-bezier(.3,1.4,.5,1) both; }
 #stList .hd { display: flex; align-items: center; justify-content: space-between; } #stList h2 { margin: 0; font-size: 19px; }
 #stList .hd button { border: 0; background: none; min-width: 44px; min-height: 44px; font-size: 22px; font-family: inherit; color: #2b2140; cursor: pointer; }
-#stList .tabs { display: flex; gap: 6px; } #stList .tabs button { min-height: 40px; font-family: inherit; font-size: 15px; font-weight: 600; border: 2px solid #2b2140; border-radius: 999px; padding: 2px 16px; background: #fffcf4; color: #2b2140; cursor: pointer; }
+#stList .tabs { display: flex; gap: 6px; } #stList .tabs button { min-height: 40px; font-family: inherit; font-size: 15px; font-weight: 600; border: 2px solid #2b2140; border-radius: 999px; padding: 2px 12px; background: #fffcf4; color: #2b2140; cursor: pointer; }
 #stList .tabs button.on { background: #ffe9a8; }
 #stList .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; max-height: min(46vh, 380px); overflow-y: auto; padding: 1px; }
 #stList .tile { background: #fff3dc; border: 2px solid #2b2140; border-radius: 14px; padding: 6px 4px 7px; display: flex; flex-direction: column; align-items: center; gap: 2px; font-family: inherit; color: #2b2140; cursor: pointer; min-height: 96px; justify-content: space-between; }
@@ -225,9 +226,9 @@ export function create(A, { STORE }) {
       const p = card.el.querySelector('.pr'); p.classList.remove('no'); void p.offsetWidth; p.classList.add('no');
       A.toast('Not enough coins yet'); return;
     }
-    if (card.kind === 'extra') { const no = STORE.extra.items[card.id].can(card.q); if (no) { A.toast(no); return; } }   // ANIMALS
+    if (isX(card.kind)) { const no = xItems(card.kind)[card.id].can(card.q); if (no) { A.toast(no); return; } }   // ANIMALS
     S.coins -= cost; A.audio.play('buy');
-    if (card.kind === 'extra') STORE.extra.items[card.id].give(card.q);
+    if (isX(card.kind)) xItems(card.kind)[card.id].give(card.q);
     else if (card.kind === 'tool') { S.tools = [...(S.tools || []), card.id]; A.toast(`${it.name}: it’s in your Farm tools`); }
     else { A.addItem('decor_' + card.id, card.q); A.toast(`+${card.q} ${it.name.toLowerCase()}`); }
     A.renderHotbar(); A.commit(); A.refreshFarmTray(); refreshTags();
@@ -240,7 +241,7 @@ export function create(A, { STORE }) {
     if (!list) {
       const el = document.createElement('div'); el.id = 'stList';
       el.innerHTML = `<div class="card"><div class="hd"><h2>${STORE.name}</h2><button data-x aria-label="Close">✕</button></div>
-        <div class="tabs"><button data-tab="decor">Decor</button><button data-tab="tools">Tools</button>${STORE.extra ? `<button data-tab="extra">${STORE.extra.label}</button>` : ''}</div><div class="grid"></div></div>`;
+        <div class="tabs"><button data-tab="decor">Decor</button><button data-tab="tools">Tools</button>${STORE.extra ? `<button data-tab="extra">${STORE.extra.label}</button>` : ''}${STORE.house ? `<button data-tab="house">${STORE.house.label}</button>` : ''}</div><div class="grid"></div></div>`;
       document.body.appendChild(el); list = { el };
       el.addEventListener('click', (e) => {
         if (e.target === el || e.target.closest('[data-x]')) { closeList(); return; }
@@ -253,7 +254,7 @@ export function create(A, { STORE }) {
   function closeList() { if (list && !list.el.hidden) { list.el.hidden = true; A.audio.play('popClose'); } }
   function paintList() {
     for (const b of list.el.querySelectorAll('[data-tab]')) b.classList.toggle('on', b.dataset.tab === tab);
-    const kind = tab === 'extra' ? 'extra' : tab === 'tools' ? 'tool' : 'decor', ids = tab === 'extra' ? Object.keys(STORE.extra.items).filter(id => !STORE.extra.items[id].hidden || !STORE.extra.items[id].hidden())   /* RANCH: an item can stay off the list until it's time (the bridge blueprint) */ : tab === 'tools' ? STORE.tools : STORE.decor;
+    const kind = tab === 'extra' || tab === 'house' ? tab : tab === 'tools' ? 'tool' : 'decor', ids = isX(kind) ? Object.keys(xItems(kind)).filter(id => !xItems(kind)[id].hidden || !xItems(kind)[id].hidden())   /* RANCH: an item can stay off the list until it's time (the bridge blueprint) */ : tab === 'tools' ? STORE.tools : STORE.decor;
     list.el.querySelector('.grid').innerHTML = ids.map(id => { const it = info(kind, id), lk = locked(it);
       return `<button class="tile${lk ? ' locked' : ''}${it.own ? ' own' : ''}" data-kind="${kind}" data-item="${id}" aria-label="${it.name}${lk ? ', opens at town level ' + it.level : it.own ? ', yours' : ', ' + it.price + ' coins'}"><span class="tp">${picOf(kind, id)}</span><span class="pr">${it.own ? A.svg('check', '#2f7d32', 16, 3.2) + ' yours' : lk ? `${A.svg('lock', '#6a5f7c', 13, 2.6)}<span class="stlv">${it.level}</span>` : coin + it.price}</span></button>`; }).join('');
   }

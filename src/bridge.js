@@ -9,7 +9,7 @@
 import { STORE } from './data.js';
 import * as pen from './pen.js';
 
-export const BRIDGE = { z0: 15.4, z1: 26.6, half: 1.5,   /* 3 m wide: room for your pet beside you (Mac, Nov 27: "a little wider so the dog can follow you"; it was 2 m) */ wood: 40, price: 1000, level: 5, lots: ['back2'],   /* the lake lot is one purchase now (Mac, Nov 28), so the blueprint shows as soon as you own it */ top: 0.14, arch: 0.1 };
+export const BRIDGE = { z0: 22.15, z1: 33.35, half: 1.5,   /* 3 m wide: room for your pet beside you (Mac, Nov 27: "a little wider so the dog can follow you"; it was 2 m) */ wood: 40, price: 1000, level: 5, lots: ['back2'],   /* the lake lot is one purchase now (Mac, Nov 28), so the blueprint shows as soon as you own it */ top: 0.14, arch: 0.1 };
 let A = null, THREE = null, ready = false, model = null, ghost = null, shown = '', tag = null, secT = 0;
 const st = () => { const s = pen.st(); if (!s.bridge) s.bridge = { bp: false, built: false }; return s.bridge; };
 const lotsOwned = () => BRIDGE.lots.every(id => A.lotOwned(id));

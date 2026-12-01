@@ -1,7 +1,7 @@
 // Tidewell game data. Everything tunable lives here as plain tables so it can be
 // exported to JSON for the Unity version later (see tools/export-data.mjs).
 
-export const VERSION = '0.1.167';
+export const VERSION = '0.1.171';
 export const VERSION_LABEL = 'BETA v' + VERSION;
 
 // Rarity tiers (decision 36). `weight` is the base chance per bite with worms.
@@ -297,14 +297,14 @@ export const LEVELS = {
   1:  [{ item: 'seed_turnip' }, { item: 'seed_lettuce' }, { item: 'seed_carrot' }, { item: 'worm' }],
   2:  [{ item: 'seed_beet' }, { item: 'seed_wheat' }, { place: "Rosa's Flowers opens" }, { tool: 'shovel' }],
   3:  [{ item: 'shrimp' }, { place: 'Your 1st extra lot', land: true }, { tool: 'saw' }, { tool: 'pick' }, { place: 'Nell\u2019s General Store opens', store: true }],
-  4:  [{ item: 'seed_tomato' }, { item: 'seed_rice' }, { place: 'The cargo ship', ship: true }, { rod: 'reed' }],
-  5:  [{ item: 'seed_corn' }, { place: 'A 2nd lot', land: true }, { decor: 'fountain' }, { rod: 'harbor' }, { later: 'Crab trap' }],
+  4:  [{ place: 'A 2nd lot: the far meadow', land: true }, { item: 'seed_tomato' }, { item: 'seed_rice' }, { place: 'The cargo ship', ship: true }, { rod: 'reed' }],
+  5:  [{ item: 'seed_corn' }, { place: 'The lake lot', land: true }, { decor: 'fountain' }, { rod: 'harbor' }, { later: 'Crab trap' }],
   6:  [{ item: 'lure' }],
   7:  [{ rod: 'golden' }],
-  8:  [{ item: 'seed_watermelon' }, { place: 'A 3rd lot', land: true }],
+  8:  [{ item: 'seed_watermelon' }, { place: 'A 4th lot', land: true }],
   9:  [{ rod: 'storm' }, { later: 'Second crab trap' }],
   10: [{ item: 'seed_pumpkin' }],
-  12: [{ place: 'A 4th lot', land: true }, { later: 'Fruit trees' }],
+  12: [{ place: 'A 5th lot', land: true }, { later: 'Fruit trees' }],
 };
 export function unlockLevel(item) {
   if (!item) return 1;
