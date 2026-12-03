@@ -40,7 +40,7 @@
     box-shadow: 0 3px 0 rgba(43, 33, 64, 0.35); padding: 0; color: #2b2140; }
   /* buttons on the right, menu next to the hotbar, the action pops up above it (decision 71, mockup A2) */
   #actions { right: max(8px, calc(50% - 192px)); bottom: calc(98px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: center; gap: 10px; }
-  #useBtn.popin { animation: popin .42s cubic-bezier(.3,1.6,.5,1) both; }
+  #useBtn.popin, #useBtn2.popin { animation: popin .42s cubic-bezier(.3,1.6,.5,1) both; }
   #useBtn.popin.pulse { animation: popin .42s cubic-bezier(.3,1.6,.5,1) both, pulse 0.6s ease-in-out .42s infinite alternate; }
   @keyframes popin { 0% { transform: scale(.2); opacity: 0; } 70% { transform: scale(1.12); } 100% { transform: scale(1); opacity: 1; } }
   body:has(#seedTray:not([hidden])) #hint, body:has(#farmTray:not([hidden])) #hint, body:has(#seedTray:not([hidden])) #toolName, body:has(#farmTray:not([hidden])) #toolName { visibility: hidden; }   /* the walk hint sat on top of Undo */
@@ -61,7 +61,7 @@
   #farmX { position: absolute; top: -12px; right: -6px; width: 36px; height: 36px; border-radius: 50%; background: #f2654c; border: 3px solid #2b2140; box-shadow: 0 3px 0 #2b2140; padding: 0; display: flex; align-items: center; justify-content: center; cursor: pointer; }
   body.farming #hotbar { transform: translate(-50%, 180%); pointer-events: none; }
   body.farming #farmTray { bottom: calc(14px + env(safe-area-inset-bottom)); }
-  #useBtn { width: 70px; height: 70px; background: #3ea6e8; color: #fff; font-weight: 700; font-size: 15px;
+  #useBtn, #useBtn2 { width: 70px; height: 70px; background: #3ea6e8; color: #fff; font-weight: 700; font-size: 15px;
     flex-direction: column; gap: 0; }
   #joyBase { position: fixed; z-index: 4; width: 120px; height: 120px; margin: -60px 0 0 -60px; border-radius: 50%;
     border: 2px solid rgba(255, 255, 255, 0.85); background: rgba(43, 33, 64, 0.18); pointer-events: none; }
@@ -500,6 +500,7 @@
 
 <button class="btn hud" id="packBtn" aria-label="Backpack"><svg width="40" height="40" viewBox="0 0 256 256" aria-hidden="true"><path d="M208,96V216a8,8,0,0,1-8,8H176V152a16,16,0,0,0-16-16H96a16,16,0,0,0-16,16v72H56a8,8,0,0,1-8-8V96A48,48,0,0,1,96,48h64A48,48,0,0,1,208,96Z" fill="#f2a531"/><path d="M88,152a8,8,0,0,1,8-8h64a8,8,0,0,1,8,8v64H88Z" fill="#fff6d6"/><path fill="#2b2140" d="M168,40.58V32A24,24,0,0,0,144,8H112A24,24,0,0,0,88,32v8.58A56.09,56.09,0,0,0,40,96V216a16,16,0,0,0,16,16H200a16,16,0,0,0,16-16V96A56.09,56.09,0,0,0,168,40.58ZM112,24h32a8,8,0,0,1,8,8v8H104V32A8,8,0,0,1,112,24Zm56,136H88v-8a8,8,0,0,1,8-8h64a8,8,0,0,1,8,8ZM88,176h48v8a8,8,0,0,0,16,0v-8h16v40H88Zm112,40H184V152a24,24,0,0,0-24-24H96a24,24,0,0,0-24,24v64H56V96A40,40,0,0,1,96,56h64a40,40,0,0,1,40,40V216ZM152,88a8,8,0,0,1-8,8H112a8,8,0,0,1,0-16h32A8,8,0,0,1,152,88Z"/></svg></button>
 <div class="hud" id="actions">
+  <button class="btn" id="useBtn2" hidden><span id="useIcon2"></span><span id="useLabel2">Pet</span></button>   <!-- a second choice, above the action button: Pet, when an animal and something else are both in reach (Mac, Dec 1) -->
   <button class="btn" id="useBtn" hidden><span id="useIcon"></span><span id="useLabel">Cast</span></button>
 </div>
 
@@ -666,6 +667,13 @@
         <button data-dbg="cabindone">Cabin: finish it now</button>
         <button data-dbg="cabinlooks">Cabin: every roof and chimney</button>
         <button data-dbg="cabinreset">Cabin: start over</button>
+        <button data-dbg="islenews">Islands: show the ship's news</button>   <!-- ISLES -->
+        <button data-dbg="islekit">Boat test: level 4, meadow, blueprint, 40 wood</button>
+        <button data-dbg="isleboat">Islands: boat finished, at the dock</button>
+        <button data-dbg="islego">Islands: sail now (there or back)</button>
+        <button data-dbg="islecrops">Islands: new wild crops</button>
+        <button data-dbg="isletypes">Crop types: found / not found</button>
+        <button data-dbg="islereset">Islands: start over</button>
       </div>
       <p class="label">Speed-ups</p>
       <div class="seg" id="fastSeg"><button data-f="crops">Crops in 15 s</button><button data-f="bite">Instant bites</button></div>

@@ -15,7 +15,8 @@
 // Other files carry small hooks marked "RANCH": main.js (init, start, frame, block, tap, pickUse, cell checks, wood from
 // clearing, the bag) and ranch.js.
 import { ITEMS, STORE, ORDERS } from './data.js';
-import { wantsWood } from './cabin.js';   // CABIN: the cabin's blueprint starts the driftwood too
+import { wantsWood } from './cabin.js';
+import { wantsWood as boatWood } from './isles.js';   // ISLES: and so does the boat's   // CABIN: the cabin's blueprint starts the driftwood too
 
 export const RANCH = {
   level: 6,              // town level where Nell starts selling the ranch
@@ -74,7 +75,7 @@ function addShopItems() {
     info: () => ({ name: 'Milk can', price: RANCH.can, level: lvl, own: S().can, once: true, blurb: S().bp || S().pen ? 'Collects milk from every cow for you' : 'After the cow pen blueprint' }),
     can: () => (!S().bp && !S().pen ? 'Buy the cow pen blueprint first' : ''),
     give: () => { S().can = true; for (const c of S().cows) if (!c.baby) c.milkAt = Math.min(c.milkAt, Date.now()); sig = ''; A.toast(S().pen ? 'The milk can is at your pen’s gate' : 'The milk can goes at your pen’s gate'); } };
-  items.calf = { pic: pic(calfPicture),
+  items.calf = { pic: pic(calfPicture), hidden: () => true,   // ISLES (v0.1.174): Nell stops selling calves; cows come from Pasture island
     info: () => ({ name: 'Calf', price: RANCH.calf, level: lvl, own: false, once: false, have: 0, blurb: S().pen ? `${S().cows.length} of ${holds()} in your pen` : 'Needs a cow pen' }),
     can: (q) => (!S().pen ? (S().bp ? 'Place your cow pen first' : 'Buy the cow pen blueprint first') : q > room() ? (room() > 0 ? `Your pen has room for ${room()} more` : 'Your pen is full: make it bigger with wood') : ''),
     give: (q) => { for (let i = 0; i < q; i++) addCow(true); A.toast(q > 1 ? `+${q} calves: they’re in your pen` : 'Your calf is in the pen. She grows up in a day'); } };
@@ -232,7 +233,7 @@ function placePen() {
   const s = st(); s.pen = { cells: sp.cells, gate: key(sp.cx, sp.cz + 1), shed: key(sp.cx, sp.cz) }; s.bp = false;
   if (ghostG) { A.scene.remove(ghostG); ghostG = null; } place = null;
   A.audio.play('buy'); A.commit(); sync();
-  A.toast('Your cow pen! Pet a wild cow 5 times and she’ll follow you home');
+  A.toast('Your cow pen! Wild cows live on Pasture island. Pet one 5 times and she’ll follow you');
 }
 
 // ---------- make the pen bigger: green squares round it, 2 wood each ----------
@@ -282,7 +283,7 @@ function addSquare(k) {
 // ---------- driftwood: 3 pieces wash up on the beach each day ----------
 // It starts when you buy the blueprint that needs wood, and its sparkle (the hint) stops once you've picked a piece up
 // (Mac, Nov 27: "Start it when they buy a blueprint and it's their necessary resource then turn it off when they first pick it up").
-const driftOn = () => { const s = st(); return s.bp || !!s.pen || !!(s.bridge && (s.bridge.bp || s.bridge.built)) || wantsWood(); };   // the pen's blueprint or the bridge's
+const driftOn = () => { const s = st(); return s.bp || !!s.pen || !!(s.bridge && (s.bridge.bp || s.bridge.built)) || wantsWood() || boatWood(); };   // the pen's blueprint or the bridge's
 const today = () => { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); };
 function tideDrift() {
   const s = st(), d = today();

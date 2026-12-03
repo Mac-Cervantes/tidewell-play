@@ -22,7 +22,7 @@ const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 // animals with a big head").
 const SHEEP = { wool: 'bumps', woolSize: 0.85, headSize: 0.85 }, LAMB = { wool: 'bumps', woolSize: 0.85 }, COW = { headSize: 0.75 };
 const SMALL = { headSize: 0.8 };   // the bull, goat and pig (Mac, Nov 25: "Shrink bull pig and goat heads to 80 percent")
-const HERD = [{ sp: 'cow', ...COW, lot: 'back1' }, { sp: 'cow', ...COW, lot: 'mead2' }, { sp: 'cow', baby: true, mom: 0, lot: 'back1' }, { sp: 'bull', ...SMALL, lot: 'mead2' },   /* cows roam both meadows (v0.1.171) */
+const HERD = [{ sp: 'cow', ...COW, lot: 'isle' }, { sp: 'cow', ...COW, lot: 'isle' }, { sp: 'cow', baby: true, mom: 0, lot: 'isle' }, { sp: 'bull', ...SMALL, lot: 'isle' },   /* ISLES (v0.1.174, Mac: "cows leave"): the cows live on Pasture island now */
   // the sheep (Mac, Nov 25): H1 "bumps all over" wool at 85% ("I like h1 @ 85%") and the head at 85% ("Sheep head at 85% is good")
   { sp: 'sheep', ...SHEEP, lot: 'back2' }, { sp: 'sheep', ...SHEEP, lot: 'back2' }, { sp: 'sheep', baby: true, mom: 4, ...LAMB, lot: 'back2' }, { sp: 'goat', ...SMALL, lot: 'back3' }, { sp: 'goat', baby: true, mom: 7, lot: 'back3' }, { sp: 'pig', ...SMALL, lot: 'back4' }, { sp: 'pig', baby: true, mom: 9, lot: 'back4' }];
 // Each kind keeps to its own lot, as if it likes it there (Mac, Nov 28: "keep them on their lots so it seems they prefer that biome"):
@@ -58,7 +58,9 @@ const SPARE = { cow: pen.RANCH.maxCows, 'cow+': pen.RANCH.maxCows };   // room f
 
 export function start() {
   if (ready) return;
-  const gone = opts.test ? [] : pen.st().gone;   // wild cows you've led home don't come back (Mac: "No, herd shrinks")
+  // ISLES (v0.1.174): the island's herd is whole again each new day, now that it's the only place cows come from
+  if (!opts.test) { const ps = pen.st(), d = new Date(), day = d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); if (ps.goneDay !== day) { ps.goneDay = day; ps.gone = ps.gone.filter(i => !HL[i] || HL[i].lot !== 'isle'); for (const i of Object.keys(ps.wild)) if (!ps.gone.includes(+i) && HL[i] && HL[i].lot === 'isle' && ps.wild[i] >= PETS_TO_FOLLOW) delete ps.wild[i]; } }
+  const gone = opts.test ? [] : pen.st().gone;   // wild animals you've led home are gone for the day
   const list = HL.map((h, i) => ({ h, i })).filter(({ i }) => !gone.includes(i));
   // how many of each kind: the wild herd plus room for your own cows
   const need = {};
@@ -71,14 +73,15 @@ export function start() {
   rig = { root: new THREE.Object3D(), body: new THREE.Object3D(), head: new THREE.Object3D(), tail: new THREE.Object3D(), legs: [0, 1, 2, 3].map(() => new THREE.Object3D()) };
   rig.root.add(rig.body); rig.body.add(rig.head, rig.tail, ...rig.legs);
   wildList = list;
-  if (opts.test || A.lotOwned(WILD_AFTER)) spawnWild();
+  if (opts.test || A.lotOwned(WILD_AFTER)) spawnWild('home');
+  if (!opts.test && A.isleOpen()) spawnWild('isle');   // ISLES: the island's cows are there once your boat is built
   ready = true;
   if (!opts.test) syncOwn();
 }
-let wildList = null, wildOn = false;
-function spawnWild() {
-  if (wildOn || !wildList) return; wildOn = true;
-  const list = wildList;
+let wildList = null; const wildOn = { home: false, isle: false };
+function spawnWild(which) {
+  if (wildOn[which] || !wildList) return; wildOn[which] = true;
+  const list = wildList.filter(({ h }) => (h.lot === 'isle') === (which === 'isle'));
   const P = A.player.pos, byI = {};
   for (const { h, i } of list) {
     const K = kinds[kindKey(h, i)], penBox = h.pen || (!opts.test && h.lot && A.lotBox(h.lot)) || null, mom = h.mom != null ? byI[h.mom] || null : null;
@@ -235,7 +238,8 @@ function buildKind(sp, baby, soft, seed, N, wsize = 1, hsize = 1) {
 // ---------- every frame: think, keep apart, pose ----------
 export function frame(dt, elapsed) {
   if (!ready) return;
-  if (!wildOn && !opts.test && A.lotOwned(WILD_AFTER)) spawnWild();   // the herd arrives when you buy the lake lot
+  if (!wildOn.home && !opts.test && A.lotOwned(WILD_AFTER)) spawnWild('home');   // the herd arrives when you buy the lake lot
+  if (!wildOn.isle && !opts.test && A.isleOpen()) spawnWild('isle');   // ISLES: and the cows when your boat is built
   const P = A.player.pos, night = A.currentTOD() === 'night';
   for (const c of herd) think(c, dt, P, night);
   // cows don't walk through each other
@@ -311,8 +315,9 @@ function step(c, dt, speed) {
   const nx = c.x + Math.sin(c.yaw) * mv, nz = c.z + Math.cos(c.yaw) * mv, P = A.player.pos;
   // stops rather than walking into you, a wall or the water
   // a cow following you home may leave her lot; one that strayed may cross your land to get back to it
-  const box = c === follower ? null : c.pen, lotBox = box && box.lot;
-  const can = ok(nx, nz, c.K.s, box) || (lotBox && !ok(c.x, c.z, c.K.s, box) && ok(nx, nz, c.K.s, null));
+  const isle = c.pen && c.pen.isle ? A.isleFollowBox() : null;   // ISLES: on the island, off the grass means the sand and the jetty
+  const box = c === follower ? isle : c.pen, lotBox = box && box.lot;
+  const can = ok(nx, nz, c.K.s, box) || (lotBox && !ok(c.x, c.z, c.K.s, box) && ok(nx, nz, c.K.s, isle));
   if (!can || Math.hypot(nx - P.x, nz - P.z) < 0.95 * c.K.s + 0.3) { c.stuck += dt; return false; }
   c.x = nx; c.z = nz; c.ph += mv * 7.5 / c.K.s; c.moving = speed;
   return false;
@@ -394,14 +399,14 @@ function petWild(c) {
   if (!pen.hasPen()) { A.toast(pen.st().bp ? 'She\u2019d follow you! Place your cow pen first' : 'She\u2019d follow you home! Nell sells a cow pen blueprint'); return; }
   if (pen.room() <= 0) { A.toast('She\u2019d follow you, but your pen is full. Make it bigger with wood'); return; }
   if (follower && follower !== c) { A.toast('One cow at a time: take the first one home'); return; }
-  setFollower(c); A.toast('She\u2019s following you! Walk her to your pen\u2019s gate');
+  setFollower(c); A.toast(c.pen && c.pen.isle ? 'She\u2019s following you! Walk her to your boat' : 'She\u2019s following you! Walk her to your pen\u2019s gate');
 }
 function setFollower(c) { if (follower) { follower.fast = 0; if (follower.st === 'walk') rest(follower); } follower = c; if (c) { c.st = 'walk'; c.t = 0; } }
 function follow(c, dt, P, dP) {
-  const g = pen.gate();
+  const isle = !!(c.pen && c.pen.isle), g = isle && pen.gate() ? A.isleGate() : pen.gate();   // ISLES: an island cow goes to the jetty, and sails home from there
   if (!g || pen.room() <= 0) { setFollower(null); A.toast('Your pen is full now. Make it bigger, then pet her again'); return; }
   if (Math.hypot(c.x - g.out.x, c.z - g.out.z) < 1.6 || (Math.hypot(P.x - g.out.x, P.z - g.out.z) < 1.3 && dP < 3.2)) { adopt(c); return; }   // she's at the gate (or you are, with her right behind you)
-  if (dP > 14) { setFollower(null); A.toast('The cow wandered off. Pet her again to lead her home'); return; }
+  if (dP > 14) { setFollower(null); A.toast('The cow wandered off. Pet her again to lead her ' + (isle ? 'to your boat' : 'home')); return; }
   if (dP > 1.7) { c.tx = P.x - Math.sin(Math.atan2(P.x - c.x, P.z - c.z)) * 1.2; c.tz = P.z - Math.cos(Math.atan2(P.x - c.x, P.z - c.z)) * 1.2; c.st = 'walk'; step(c, dt, SPEED * (dP > 4 ? 2.4 : 1.6)); c.stuck = 0; }
   else { c.st = 'idle'; face(c, P.x, P.z, dt); }
   c.hyGoal = 0;
@@ -411,7 +416,7 @@ function adopt(c) {
   s.gone.push(c.i); delete s.wild[c.i]; A.commit();
   const g = pen.gate(); unspawn(c);
   syncOwn({ x: g.in.x, z: g.in.z });
-  A.audio.play('levelUp'); A.toast(`${rec.name} is yours!`);
+  A.audio.play('levelUp'); A.toast(g && Math.hypot(A.player.pos.x - g.in.x, A.player.pos.z - g.in.z) > 60 ? `${rec.name} sails home to your pen!` : `${rec.name} is yours!`);
   const nc = herd.find(o => o.own === rec); if (nc) { moo(nc, 1); pop(nc, 3); }
 }
 // your own cows: one per cow in the save, in the pen; calves that grow up become cows

@@ -15,6 +15,7 @@ import { audio } from './audio.js';   // all sound lives in audio.js; the calls 
 import { weather } from './weather.js';   // rain lives in weather.js; hooks: initWeather(), weather.frame(), renderWx()
 import * as ranch from './ranch.js';   // RANCH (try/ranch): wild cows that roam the grass; hooks marked RANCH below
 import * as bridge from './bridge.js';   // RANCH: the bridge over the big lake
+import * as isles from './isles.js';   // ISLES: the boat, the sea chart and Pasture island live in isles.js; hooks marked ISLES below
 import * as cabin from './cabin.js';   // CABIN: your log cabin, pebbles and stone live in cabin.js; hooks marked CABIN below
 import * as pen from './pen.js';   // RANCH (try/ranch): the cow pen, milk, wood and driftwood live in pen.js; hooks marked RANCH below
 import * as animals from './animals.js';   // ANIMALS (try/chickens): coop, hens and eggs live in animals.js; hooks marked ANIMALS below
@@ -238,6 +239,7 @@ const WATER_Y = -0.28;
 function noise(x, z) { return Math.sin(x * 1.7 + z * 0.9) * 0.5 + Math.sin(x * 0.6 - z * 1.3) * 0.5; }
 function smooth(a, b, t) { t = Math.min(1, Math.max(0, (t - a) / (b - a))); return t * t * (3 - 2 * t); }
 function groundY(x, z) {
+  if (z < -100) return isles.height(x, z);   // ISLES: the island, far out at sea
   const shore = smooth(-3.0, -7.5, z);            // 0 on land, 1 out at sea
   return -shore * 1.6 + noise(x, z) * 0.04 * (1 - shore) - spots.carve(x, z);   // FISHING: the river and the lake are dug into the ground
 }
@@ -287,6 +289,7 @@ function recolorGround() {
   for (let i = 0; i < pos.count; i++) { const c = groundColor(pos.getX(i), pos.getZ(i)); col.setXYZ(i, c.r, c.g, c.b); }
   col.needsUpdate = true;
 }
+let seaMesh = null;
 let waterMat, waterUniforms = { uTime: { value: 0 }, uRings: { value: [] }, uCrest: { value: 0 }, uDash: { value: 0 }, uRing: { value: 0 } };
 function waveY(x, z, t) { return Math.sin(x * 0.55 + t * 1.3) * 0.07 + Math.cos(z * 0.7 + t * 1.1) * 0.07; }
 function buildWater() {
@@ -341,7 +344,7 @@ function buildWater() {
          }
        }`);
   };
-  const water = new THREE.Mesh(geo, waterMat);
+  const water = new THREE.Mesh(geo, waterMat); seaMesh = water;   // ISLES: the island lays the same sea under itself
   water.receiveShadow = true;
   scene.add(water);
   // shoreline foam: a soft white band following where water meets sand
@@ -422,6 +425,7 @@ const _ps = { a: null, b: null };
 function petSolid(x, z) {
   if (pen.solid(x, z)) return true;   // RANCH: the cow pen and its milk can
   if (cabin.solid(x, z)) return true;   // CABIN
+  if (isles.solid(x, z)) return true;   // ISLES: the boat on its slip
   for (const n of [higgins, fishel, pike, rosa]) if (n && n.pos && Math.hypot(x - n.pos.x, z - n.pos.z) < 0.6) return true;
   if (Math.abs(x - FISHEL_STALL.x) < 1.3 && Math.abs(z - FISHEL_STALL.z) < 1.05) return true;
   if (rosa) { const c = Math.cos(ROSA_CART.r), sn = Math.sin(ROSA_CART.r), dx = x - ROSA_CART.x, dz = z - ROSA_CART.z; if (Math.abs(dx * c - dz * sn) < 1.0 && Math.abs(dx * sn + dz * c) < 1.5) return true; }
@@ -430,7 +434,7 @@ function petSolid(x, z) {
   for (const blk of [store.block, animals.block]) { _ps.a.set(x, 0, z); _ps.b.set(x + 9, 0, z - 9);   /* a 'from' point that can never lean on the store's door */ blk(_ps.a, _ps.b); if (_ps.a.x !== x || _ps.a.z !== z) return true; }
   return false;
 }
-function walkable(x, z) { return (z >= -3.4 || onDock(x, z)) && (!spots.isWet(x, z) || tackle.onDeck(x, z) || bridge.onDeck(x, z)) &&   /* FISHING: no walking into the river or lake; TACKLE: except on the jetty */ !(inRock(x, z) && !inRock(player.pos.x, player.pos.z)); }
+function walkable(x, z) { if (z < -100) return isles.walk(x, z);   /* ISLES */ return (z >= -3.4 || onDock(x, z)) && (!spots.isWet(x, z) || tackle.onDeck(x, z) || bridge.onDeck(x, z)) &&   /* FISHING: no walking into the river or lake; TACKLE: except on the jetty */ !(inRock(x, z) && !inRock(player.pos.x, player.pos.z)); }
 function inRock(x, z) { for (const o of solids) if (o.visible && Math.hypot(o.position.x - x, o.position.z - z) < o.userData.solidR) return true; return false; }
 // The Kenney dock section has 3 planks between its side rails. Rebuild its mesh 4 planks wide:
 // the left side (rail, posts, braces, plank) moves out half a plank, the right side likewise,
@@ -463,6 +467,7 @@ function widenDock(obj) {
 }
 const ray = new THREE.Raycaster(); const DOWN = new THREE.Vector3(0, -1, 0);
 function floorY(x, z) {
+  { const dk = isles.deckY(x, z); if (dk !== null) return dk; }   // ISLES: the island's jetty
   { const dk = tackle.deckY(x, z); if (dk !== null) return dk; }   // TACKLE: standing on the lake jetty
   { const dk = bridge.deckY(x, z); if (dk !== null) return dk; }   // RANCH: or on the bridge over the lake
   const g = groundY(x, z);
@@ -1066,7 +1071,7 @@ const endJoy = (e) => {
   const quick = !joy.far && !wasAim && e.timeStamp - joy.t0 < 300;
   joy.id = null; joy.dx = joy.dy = 0; joyBase.hidden = true;
   if (wasAim) endAim(e.type === 'pointerup');
-  else if (quick && e.type === 'pointerup') { if (decor.on) decorTap(e.clientX, e.clientY); else if (!(pen.building() && pen.tap(e.clientX, e.clientY)) && !pets.tap(e.clientX, e.clientY) && !animals.tap(e.clientX, e.clientY) && !ranch.tap(e.clientX, e.clientY) && !pen.tap(e.clientX, e.clientY) && !cabin.tap(e.clientX, e.clientY)) handleTap(e.clientX, e.clientY); }   /* PETS: a tap on your pet opens its buttons */   // ANIMALS: a tap on the coop or pond opens its card
+  else if (quick && e.type === 'pointerup') { if (decor.on) decorTap(e.clientX, e.clientY); else if (!(pen.building() && pen.tap(e.clientX, e.clientY)) && !pets.tap(e.clientX, e.clientY) && !animals.tap(e.clientX, e.clientY) && !ranch.tap(e.clientX, e.clientY) && !pen.tap(e.clientX, e.clientY) && !cabin.tap(e.clientX, e.clientY) && !isles.tap(e.clientX, e.clientY)) handleTap(e.clientX, e.clientY); }   /* PETS: a tap on your pet opens its buttons */   // ANIMALS: a tap on the coop or pond opens its card
 };
 canvas.addEventListener('pointerup', endJoy); canvas.addEventListener('pointercancel', endJoy);
 document.addEventListener('gesturestart', e => e.preventDefault());
@@ -1314,7 +1319,7 @@ function deckBetween(px, pz, x, z) {
   }
   return false;
 }
-function aimWater(x, z) { return (spots.isWet(x, z) || z < -5.4) && !onDock(x, z) && !tackle.onDeck(x, z) && !bridge.onDeck(x, z, 0.2) && !shipBlocks(player.pos.x, player.pos.z, x, z) && !deckBetween(player.pos.x, player.pos.z, x, z); }
+function aimWater(x, z) { return (spots.isWet(x, z) || z < -5.4) && !isles.land(x, z) /* ISLES */ && !onDock(x, z) && !tackle.onDeck(x, z) && !bridge.onDeck(x, z, 0.2) && !shipBlocks(player.pos.x, player.pos.z, x, z) && !deckBetween(player.pos.x, player.pos.z, x, z); }
 function updateAimHint(dt) {
   const on = tool === 'rod' && fishing.state === 'idle' && useAction && useAction.kind === 'cast' && !useBtn.hidden && !decor.on && !busyForLevelCard();
   if (!on) { if (aim2.at) { aim2.at = null; aimHint.update(null); } aim2.t = 0; return; }
@@ -1506,6 +1511,23 @@ function setUse(a) {
   useBtn.setAttribute('aria-label', d.label);
 }
 useBtn.addEventListener('click', () => doAction(useAction));
+// A second button above the action button, so you can choose (Mac, Dec 1: "Have the pet button appear above the clear button so I
+// can choose between the two"). It shows the animal's action (Pet, Milk, Collect, Feed) when one is in reach and the action button is busy with something else
+// (Clear, Dig, Talk, Cast...). With only the animal in reach, Pet is the action button, as before.
+const useBtn2 = document.getElementById('useBtn2'); let useAction2 = null;
+function setUse2(a) {
+  if (useAction2 && a && useAction2.kind === a.kind && useAction2.key === a.key && useAction2.icon === a.icon) { useAction2 = a; return; }
+  useAction2 = a; useBtn2.hidden = !a;
+  if (!a) return;
+  useBtn2.classList.remove('popin'); void useBtn2.offsetWidth; useBtn2.classList.add('popin');
+  const d = { ...ACTIONS[a.kind], ...(a.icon ? { icon: a.icon } : {}), ...(a.label ? { label: a.label } : {}) };
+  useBtn2.style.background = d.color; useBtn2.style.color = d.soft ? '#2b2140' : '#fff';
+  document.getElementById('useIcon2').innerHTML = svg(d.icon, d.soft ? '#2b2140' : '#fff', 26);
+  document.getElementById('useLabel2').textContent = d.label; useBtn2.setAttribute('aria-label', d.label);
+}
+useBtn2.addEventListener('click', () => doAction(useAction2));
+// what an animal in reach offers: Pet, Milk, Collect (eggs) or Feed (Mac, Dec 1: "Yes" to offering those too, not only Pet)
+function pickPet() { return animals.pickUse() || ranch.pickUse(); }
 
 // ---------- farming: real-time growth that keeps going while you're away ----------
 const plots = new Map();
@@ -1601,6 +1623,7 @@ function rollCrop(p) {
   for (const k of R.order) {
     const sp = SPECIAL[k]; if (sp.winter && !winter) continue;
     let ch = 1 / sp.oneIn; if (p.save.fert) ch *= R.fertilized; if (p.save.wet1 && (k === 'gold' || k === 'rainbow')) ch *= R.watered; if (raining && k === 'rainbow') ch *= R.rain;
+    if (!sp.winter && !isles.hasTypes()) continue;   // ISLES: silver, gold and rainbow grow at home once you've found them on the island
     if (Math.random() < ch) { v = k; break; }
   }
   const r = Math.random(), sz = r < 1 / R.giant.oneIn ? 2 : r < 1 / R.giant.oneIn + 1 / R.big.oneIn ? 1 : 0;
@@ -1616,6 +1639,13 @@ function specialLook(m, roll) {
     else if (roll.v === 'frozen') { mat.color.set(0x9fe3ff); mat.emissive.set(0x1c5f8a); mat.metalness = 0.3; mat.transparent = true; mat.opacity = 0.9; }
     else { mat.color.setHSL((i * 0.23 + 0.02) % 1, 0.95, 0.58); mat.emissive.setHSL((i * 0.23 + 0.02) % 1, 0.9, 0.2); mat.metalness = 0.35; }
     o.material = mat; i++; });
+}
+// ISLES: a ripe crop of one colour, standing on its own (the island's wild crops). null while its model is still loading.
+function wildCrop(id, v) {
+  const c = CROPS[id], model = c.stages[c.stages.length - 1];
+  if (c.kit === 'crops' && !M.crops[model]) { ensureCrop(id); return null; }
+  const m = new THREE.Group(), o = (c.kit === 'crops' ? M.crops[model] : M.nature[model]).scene.clone(true);
+  o.scale.setScalar(c.kit === 'crops' ? plotScale(id) : SCALE.nature * 0.7); m.add(o); specialLook(m, { v, sz: 0 }); shadowize(m); return m;
 }
 // what a ripe plot gives: the item (plain or a colour), how many, and its size
 function reap(p) {
@@ -1871,7 +1901,7 @@ function placeUndo() {
   if (undoBtn.hidden) return;
   // above the action button; with no action showing, it takes the action button's own spot (the menu left the corner in v0.1.148)
   const ar = document.getElementById('actions').getBoundingClientRect();
-  if (!useBtn.hidden) { const ref = useBtn.getBoundingClientRect(); undoBtn.style.left = Math.min(innerWidth - 70, ref.left + ref.width / 2 - 32) + 'px'; undoBtn.style.top = (ref.top - 64 - 10) + 'px'; }
+  if (!useBtn.hidden) { const ref = (useBtn2.hidden ? useBtn : useBtn2).getBoundingClientRect(); undoBtn.style.left = Math.min(innerWidth - 70, ref.left + ref.width / 2 - 32) + 'px'; undoBtn.style.top = (ref.top - 64 - 10) + 'px'; }
   else { undoBtn.style.left = Math.min(innerWidth - 70, ar.right - 67) + 'px'; undoBtn.style.top = (ar.bottom - 64) + 'px'; }
 }
 // Undo is for the slip you just made: it goes away 12 s after the action, and it stays hidden during the first ten goals.
@@ -2381,7 +2411,7 @@ function updateGrass(dt) {
     if ([...document.querySelectorAll('.sheet')].some(x => !x.hidden)) grass.idle = 0; else grassDown();   // not while a card or menu is open
   }
 }
-function nearWater() { return onDock(player.pos.x, player.pos.z) || player.pos.z < -2.0 || !!spots.freshTarget(player.pos.x, player.pos.z); }   // FISHING: + river and lake
+function nearWater() { if (isles.on()) return isles.shore(player.pos.x, player.pos.z);   /* ISLES: on the island, the sand and the jetty */ return onDock(player.pos.x, player.pos.z) || player.pos.z < -2.0 || !!spots.freshTarget(player.pos.x, player.pos.z); }   // FISHING: + river and lake
 function pickUse() {
   if (dlg.open || decor.on || farm.mode !== 'off') return null;
   if (sit.on || grass.on) return { kind: 'stand', key: 'stand' };   // SIT, SIT-GRASS
@@ -3521,8 +3551,8 @@ const solids = [];             // big rocks you can't walk through
 function isCleared(o) { return !!o.userData.wet || (S.cleared || []).includes(o.userData.key); }   // FISHING: wet = never there
 function weedBlocks(k) { return (weedCells.get(k) || []).some(o => !isCleared(o)); }
 function inBoughtLot(x, z) { return Math.abs(x) < LOT_X && z > FENCE_Z0 && z < ownedBack() - 0.3; }
-function landMaxX() { return LOT_X; }
-function landMinX() { return -LOT_X; }
+function landMaxX() { return isles.on() ? 24 : LOT_X; }
+function landMinX() { return isles.on() ? -24 : -LOT_X; }   // ISLES: the island is wider than your land
 let fenceAt = FENCE_Z0;
 function refreshLots() {
   for (const l of LOTS) {
@@ -3574,7 +3604,7 @@ function nearWeed() {
   return best;
 }
 // ---------- the cargo ship: src/cargo.js (moved out in v0.1.86) ----------
-const cargo = createCargo({ S, settings, player, camera, scene, DOCK, DOCK_FLOOR, SHIP_AT, SHIP_IN, SHIP_OUT, waterUniforms, farm, decor, audio,
+const cargo = createCargo({ shipBack: () => isles.shipBack() /* ISLES */, S, settings, player, camera, scene, DOCK, DOCK_FLOOR, SHIP_AT, SHIP_IN, SHIP_OUT, waterUniforms, farm, decor, audio,
   commit, toast, svg, itemIcon, place, addItem, invCount, addXP, onDock, openSheet, furlSails,
   get merchant() { return merchant; }, tool: () => tool });
 
@@ -4027,6 +4057,7 @@ document.querySelectorAll('[data-dbg]').forEach(b => b.addEventListener('click',
   const k = b.dataset.dbg;
   if (k === 'coins') { S.coins += 1000; toast('+1,000 coins'); }
   if (k === 'lake') { let n = 0; while (S.level < 8 && n++ < 900) addXP(20); S.lots = ['back1', 'mead2', 'back2']; S.tools = [...GEAR_ORDER]; S.coins += 3000; addItem('wood', 45); refreshLots(); renderFarmTray(); renderHotbar(); commit(); toast('Lake test: both lake lots, all tools, +3,000 coins, +45 wood'); }   // RANCH
+  if (k.startsWith('isle')) { if (k === 'islekit') { let n = 0; while (S.level < 4 && n++ < 500) addXP(20); S.coins += 1000; if (!lotOwned('back1')) { S.lots = [...(S.lots || []), 'back1']; refreshLots(); } } isles.debugDo(k.slice(4)); }   // ISLES
   if (k.startsWith('cabin')) { if (k === 'cabinkit') { let n = 0; while (S.level < 3 && n++ < 400) addXP(20); S.coins += 2000; } cabin.debugDo(k.slice(5)); }   // CABIN
   if (k === 'ranch') { let n = 0; while (S.level < 6 && n++ < 600) addXP(20); S.coins += 3000; addItem('wood', 20); renderHotbar(); toast('Ranch test: town level 6, +3,000 coins, +20 wood'); }   // RANCH   // RANCH (try/ranch): the sheep wool test field
   if (k === 'seeds') { for (const id of CROP_ORDER) addItem(CROPS[id].seed, 5); toast('+5 of every seed'); }
@@ -4210,7 +4241,7 @@ let camAng = CAM.walk, camZoom = 1;
 function camTarget() {
   const building = document.body.classList.contains('decorating') || tool === 'farm' || tool === 'seeds';
   if (building) return [CAM.build, CAM.buildZoom, CAM.easeBuild];
-  const w = onDock(player.pos.x, player.pos.z) ? 1 : smooth(0.5, -4.0, player.pos.z);
+  const w = isles.on() ? 0 /* ISLES: the island is land */ : onDock(player.pos.x, player.pos.z) ? 1 : smooth(0.5, -4.0, player.pos.z);
   return [CAM.walk + (CAM.water - CAM.walk) * w, 1, camZoom > 1.01 ? CAM.easeBuild : CAM.ease];
 }
 // the camera stops at the left and right edges of the land instead of following you past them (Mac, v0.1.44 try-out):
@@ -4275,6 +4306,7 @@ function update(dt) {
     ranch.block(np, player.pos);   // RANCH: so are the cows
     pen.block(np, player.pos);   // RANCH: and the cow pen
     cabin.block(np, player.pos);   // CABIN
+    isles.block(np, player.pos);   // ISLES: the boat on its slip, the island's trees
     const moved = Math.hypot(np.x - player.pos.x, np.z - player.pos.z) / Math.max(dt, 1e-4);   // ANIM: legs follow the real speed (a wall stops them)
     player.pos.copy(np);
     const yaw = Math.atan2(mv.x, mv.z);
@@ -4282,12 +4314,14 @@ function update(dt) {
     locomote(Math.min(v, moved), dt);
   } else locomote(0, dt);
   player.moving = mag > 0.12;
-  audio.frame(player.pos.x, player.pos.z, player.moving, onDock(player.pos.x, player.pos.z), currentTOD(), stepPhase());
+  { const isl = isles.on(), jt = isl && isles.onJetty(player.pos.x, player.pos.z);   // ISLES: grass, sand and planks sound right on the island too
+    audio.frame(player.pos.x, isl && isles.grass(player.pos.x, player.pos.z) ? 0 : player.pos.z, player.moving, jt || onDock(player.pos.x, player.pos.z), currentTOD(), stepPhase()); }
   weather.frame(dt, elapsed, TOD[todKey], todKey);
   animals.frame(dt, elapsed);   // ANIMALS: hens wander, peck, follow and lay
   ranch.frame(dt, elapsed);   // RANCH: the cows roam, graze and moo
   pen.frame(dt, elapsed);   // RANCH: the pen, the milk can, driftwood
   cabin.frame(dt, elapsed);   // CABIN: the build site, scaffolding, pebbles
+  isles.frame(dt, elapsed);   // ISLES: the boat, sailing, the island's wild crops
   bridge.frame(dt, elapsed); tickWoodLot(dt);   // RANCH: the bridge's outline; trees growing back in the wood lot
   pets.frame(dt, elapsed);   // PETS: your pet follows, drifts, sleeps and swims
   if (player.moving) player.faceYaw = null;
@@ -4323,7 +4357,9 @@ function update(dt) {
     anim.pose(b);   // ANIM: run lean, idle breathing
   }
   if (body) { body.root.updateMatrixWorld(true); applyRodPose(dt); applyFarmPose(dt); }
-  setUse(pen.driftUse() || cabin.pebbleUse() || pickUse() || bridge.pickUse() || cabin.pickUse() || pen.pickUse() || animals.pickUse() || ranch.pickUse() || pets.pickUse());   // ANIMALS: Collect / Pet / Feed, only when nothing else wants the button. PETS: Adopt / Wake / Come, last in line
+  // while you're clearing something the buttons stay away: an animal wandering up must not turn the button into Pet mid-saw (Mac, Dec 1: "no")
+  setUse(clr ? null : pen.driftUse() || cabin.pebbleUse() || pickUse() || bridge.pickUse() || cabin.pickUse() || isles.pickUse() || pen.pickUse() || animals.pickUse() || ranch.pickUse() || pets.pickUse());
+  { const p2 = useAction && !useBtn.hidden && fishing.state === 'idle' ? pickPet() : null; setUse2(p2 && !(p2.kind === useAction.kind && p2.key === useAction.key) ? p2 : null); }   // the Pet choice above it   // ANIMALS: Collect / Pet / Feed, only when nothing else wants the button. PETS: Adopt / Wake / Come, last in line
   updateMarker(dt);
   updateLine(dt);
   updateMoonPath();
@@ -4441,7 +4477,7 @@ function updateMonster(m, dt) {
 
 function frame() {
   const dt = Math.min(0.05, clock.getDelta());
-  if (store.frame(dt) || cabin.indoor(dt)) { requestAnimationFrame(frame); return; }   // STORE, CABIN: inside the shop or your cabin, it draws the frame
+  if (store.frame(dt) || cabin.indoor(dt)) { if (useAction2) setUse2(null); requestAnimationFrame(frame); return; }   // STORE, CABIN: inside the shop or your cabin, it draws the frame
   update(dt);
   syncPuppets();
   renderer.render(scene, camera);
@@ -4505,13 +4541,16 @@ function frame() {
   // RANCH: what pen.js and bridge.js borrow from this file
   cabin.init({ THREE, scene, camera, renderer, joy, dlg, get body() { return body; }, locomote, anim, syncPuppet, currentTOD, setUse, exposure: () => TOD[todKey].exp, snapCamera: () => { camFocus.set(camClampX(player.pos.x), player.y || 0, player.pos.z); }, groundY, player, get S() { return S; }, settings, ICON, svg, commit, addItem, invCount, addXP, toast, audio, renderHotbar, walkable, solid: petSolid, fenceZ: () => FENCE_Z, driftAt: () => (pen.st().drift || {}).at,
     cellOK: (x, z) => decorCellOK(x + ',' + z), busy: () => decor.on || farm.mode !== 'off' || fishing.state !== 'idle' || ward.on || dlg.open || indoors() || pen.building() });   // CABIN
+  isles.init({ THREE, scene, camera, dlg, groundY, player, get S() { return S; }, settings, ICON, svg, cropIcon, commit, addItem, invCount, addXP, toast, audio, renderHotbar, setUse, lotOwned, onDock, place, occluder,   // ISLES
+    sea: () => seaMesh, wildCrop, cropItem: (id) => CROPS[id].item, snapCamera: () => { player.y = floorY(player.pos.x, player.pos.z); camFocus.set(camClampX(player.pos.x), player.y, player.pos.z); },
+    cardBusy: () => busyForLevelCard() || !document.getElementById('levelUp').hidden, busy: () => decor.on || farm.mode !== 'off' || fishing.state !== 'idle' || ward.on || dlg.open || indoors() || pen.building() });
   bridge.init({ THREE, scene, camera, groundY, player, get S() { return S; }, svg, commit, addItem, invCount, addXP, toast, audio, renderHotbar, lotOwned, busy: () => decor.on || farm.mode !== 'off' || fishing.state !== 'idle' || ward.on || dlg.open || indoors() });
   pen.init({ THREE, scene, camera, groundY, player, get S() { return S; }, settings, ICON, svg, cropIcon, commit, addItem, invCount, addXP, toast, audio, renderHotbar, walkable, solid: petSolid, fenceZ: () => FENCE_Z,
     cellOK: (x, z) => decorCellOK(x + ',' + z), busy: () => decor.on || farm.mode !== 'off' || fishing.state !== 'idle' || ward.on || dlg.open || indoors() });
   ranch.init({ THREE, scene, camera, groundY, player, currentTOD, audio, plots, walkable, solid: petSolid, toast, commit, cropIcon, fenceZ: () => FENCE_Z, wet: (x, z) => spots.isWet(x, z) || spots.onBank(x, z),
-    lotOwned, lotBox: (id) => { const l = LOTS.find(q => q.id === id); return l ? { x0: -LOT_X + 1, x1: LOT_X - 1, z0: l.z0 + 0.5, z1: l.z1 - 0.5, lot: true } : null; },
+    lotOwned, isleOpen: isles.open, isleGate: isles.gate, isleFollowBox: isles.followBox,   /* ISLES: the cows live on Pasture island */ lotBox: (id) => { if (id === 'isle') return isles.cowBox(); const l = LOTS.find(q => q.id === id); return l ? { x0: -LOT_X + 1, x1: LOT_X - 1, z0: l.z0 + 0.5, z1: l.z1 - 0.5, lot: true } : null; },
     // ground a wild animal can stand on in its lot, owned or not: not in a tree, rock, stump, log or bush (grass and mushrooms are fine)
-    wildFree: (x, z) => { const w = weedCells.get(cellKey({ x: Math.floor(x), z: Math.floor(z) })); return !(w && w.some(o => !isCleared(o) && !/grass|mushroom/.test(o.userData.kind))); },
+    wildFree: (x, z) => { if (z < -100) return isles.free(x, z); const w = weedCells.get(cellKey({ x: Math.floor(x), z: Math.floor(z) })); return !(w && w.some(o => !isCleared(o) && !/grass|mushroom/.test(o.userData.kind))); },
     decorAt: (x, z) => S.decor.some(r => { const [w, d] = footprint(r.id, r.r || 0); return x > r.x - 0.3 && x < r.x + w + 0.3 && z > r.z - 0.3 && z < r.z + d + 0.3; }),
     busy: () => decor.on || farm.mode !== 'off' || fishing.state !== 'idle' || ward.on || dlg.open || indoors() });
   // PETS: everything pets.js borrows from this file (before saved decor is put back: the fish bowl is decor)
@@ -4556,7 +4595,7 @@ function frame() {
   if (S.look && !S.look.blank && S.look.pack === undefined) { S.look.pack = 'day'; S.look.packColor = '#f2a531'; setLook(body, S.look); }   // v0.1.150: looks made before the backpack get one (take it off in the Wardrobe)
   syncPackBtn();
   window.__ready = true;
-  window.__tidewell = { cabin, castCheck: (x, z) => ({ water: aimWater(x, z), cross: deckBetween(player.pos.x, player.pos.z, x, z) }), get castDbg() { return { state: fishing.state, land: [fishing.land.x, fishing.land.z], tip: [tipW.x, tipW.z], far: (() => { const p = castTargetFar(); return [p.x, p.z]; })() }; }, selectTool, renderer, farmApply, animals, ranch, pen, bridge, sit, grass, onGrass, nearAnimals, get pike() { return pike; }, get worldRod() { return worldRod; }, get rodState() { return rodState; }, scenery, pets, get merchant() { return merchant; }, THREE, scene, sun, hemi, TOD, camera, player, get S() { return S; }, fishing, settings, decor, cropIcon, farm, get body() { return body; }, fishIcon, spots, dex, tackle, reel, farmToolMesh, plots, lotView, get clr() { return clr; }, inRock, get dig() { return digModels; }, setLook: (l) => { for (const b of Object.values(bodies)) setLook(b, l); }, joy };   // used by tools/ (screenshots, tests)
+  window.__tidewell = { cabin, isles, rollCrop, groundY, commit, castCheck: (x, z) => ({ water: aimWater(x, z), cross: deckBetween(player.pos.x, player.pos.z, x, z) }), get castDbg() { return { state: fishing.state, land: [fishing.land.x, fishing.land.z], tip: [tipW.x, tipW.z], far: (() => { const p = castTargetFar(); return [p.x, p.z]; })() }; }, selectTool, renderer, farmApply, animals, ranch, pen, bridge, sit, grass, onGrass, nearAnimals, get pike() { return pike; }, get worldRod() { return worldRod; }, get rodState() { return rodState; }, scenery, pets, get merchant() { return merchant; }, THREE, scene, sun, hemi, TOD, camera, player, get S() { return S; }, fishing, settings, decor, cropIcon, farm, get body() { return body; }, fishIcon, spots, dex, tackle, reel, farmToolMesh, plots, lotView, get clr() { return clr; }, inRock, get dig() { return digModels; }, setLook: (l) => { for (const b of Object.values(bodies)) setLook(b, l); }, joy };   // used by tools/ (screenshots, tests)
   clock.getDelta();
   requestAnimationFrame(frame);
   // Everything else loads quietly in the background, one pack at a time so the game stays smooth:
@@ -4565,7 +4604,7 @@ function frame() {
   // sprout stay only as a safety net for a very slow connection.)
   setTimeout(async () => {
     await ensureFish();
-    pen.start(); bridge.start(); cabin.start();   // CABIN   // RANCH: the pen and Nell's ranch items (before the cows, which live in it), and the bridge
+    pen.start(); bridge.start(); cabin.start(); isles.start();   // ISLES   // CABIN   // RANCH: the pen and Nell's ranch items (before the cows, which live in it), and the bridge
     ranch.start();   // RANCH: the cows, built in code (no pack to load)
     animals.start();   // ANIMALS: hens, eggs and the bubble are built here, in the background (before the shop's inside, which lists them)
     pets.start();   // PETS: the pet and its buttons, built in code (no pack to load)

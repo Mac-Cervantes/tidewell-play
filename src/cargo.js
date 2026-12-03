@@ -169,7 +169,7 @@ export function createCargo(A) {
     // the trip: once it's time, the ship sails back in and the pay waits in a chest on the dock
     if (shipAway() && Date.now() >= S.cargo.back && !shipAnim && !demo) {
       S.cargo.back = 0; arriving = true; commit();
-      A.merchant.visible = true; audio.shipBell(); shipAnim = { t: 0, dur: 7, from: SHIP_IN, to: SHIP_AT, done: () => { arriving = false; refreshCargo(); toast('The cargo ship is back! Your pay is on the dock.'); } };
+      A.merchant.visible = true; audio.shipBell(); shipAnim = { t: 0, dur: 7, from: SHIP_IN, to: SHIP_AT, done: () => { arriving = false; refreshCargo(); toast('The cargo ship is back! Your pay is on the dock.'); if (A.shipBack) A.shipBack(); } };   // ISLES: the ship may bring news
     }
     waterUniforms.uRing.value = A.merchant && A.merchant.visible && !shipAnim ? 1 : 0;   // rings only around the ship at rest
     if (shipAnim) {
@@ -181,7 +181,7 @@ export function createCargo(A) {
       if (k >= 1) { const d = shipAnim.done; shipAnim = null; if (d) d(); }
     }
     // bubbles over the crates when you're down by the harbor
-    const near = cargoOpen() && S.cargo && player.pos.z < 1.5 && Math.abs(player.pos.x - DOCK.x) < 9 && !decor.on && farm.mode === 'off';
+    const near = cargoOpen() && S.cargo && player.pos.z < 1.5 && player.pos.z > -40 /* ISLES: not from the island */ && Math.abs(player.pos.x - DOCK.x) < 9 && !decor.on && farm.mode === 'off';
     cargoBubEl.hidden = !near;
     if (near) cargoBubEl.querySelectorAll('.cb').forEach(el => { const p = boxPos(+el.dataset.i); placeBubble(el, p.x, DOCK_FLOOR + 0.75, p.z, 0, cargoLab().sm ? 0 : cargoLab().zig ? (+el.dataset.i % 2 ? -1 : 1) * 30 : (+el.dataset.i % 2 ? 1 : -1) * 44); if (parseFloat(el.style.top) > innerHeight - 100) el.style.display = 'none'; });   // never over the toolbar
     cargoBubEl.classList.toggle('sm', !!cargoLab().sm);
